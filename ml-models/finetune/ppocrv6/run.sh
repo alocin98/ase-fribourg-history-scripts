@@ -15,7 +15,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 BENCH="$REPO/ml-models/benchmark"
-VENV="$BENCH/.venv-kraken7"  # shared with the benchmark, so ppocrv6-ft can be run there
+VENV="${VENV:-$BENCH/.venv-kraken7}"  # shared with the benchmark, so ppocrv6-ft can be run there
 PY="$VENV/bin/python"
 BASE_MODEL="$REPO/ml-models/models/ppocrv6/medium.safetensors"
 BASE_URL="https://zenodo.org/records/21788410/files/medium.safetensors?download=1"

@@ -19,9 +19,10 @@ read by PP-OCRv6.
 
 ## Fine-tuned
 
-`finetuned.safetensors` in this folder is our fine-tune on the train split, made by
-`../../finetune/ppocrv6/run.sh` (benchmark system `ppocrv6-ft`). See
-[its README](../../finetune/ppocrv6/README.md).
+`finetuned.safetensors` in this folder (committed, 64 MB) is our fine-tune on the train
+split, made by `../../finetune/ppocrv6/run.sh` (benchmark system `ppocrv6-ft`). It is
+worse than the base model on the benchmark (`quick` CER 17.3 % vs 15.8 %), see
+[the report](../../finetune/ppocrv6/REPORT.md).
 
 ## Download
 

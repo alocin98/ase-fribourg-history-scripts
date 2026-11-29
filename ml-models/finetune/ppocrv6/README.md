@@ -23,7 +23,7 @@ ml-models/finetune/ppocrv6/run.sh           # the real run
    minutes, ~8 GB of disk).
 4. trains with `ketos train` into `work/runs/<date>/`, keeping the checkpoint with the
    best validation character accuracy as `best_<accuracy>.safetensors`.
-5. copies it to `ml-models/models/ppocrv6/finetuned.safetensors` (not committed).
+5. copies it to `ml-models/models/ppocrv6/finetuned.safetensors`.
 
 Then benchmark it like the other candidates (the quick set needs the test split, see
 `../../benchmark/README.md`):
@@ -34,6 +34,12 @@ cd ml-models/benchmark && make run SYSTEM=ppocrv6-ft
 
 Follow training with `tensorboard --logdir ml-models/finetune/ppocrv6/work/runs`, or in
 `work/runs/<date>/train.log`.
+
+## Results
+
+First full run (2026-11-28, V100): worse than the base model on the benchmark
+(`quick` CER 17.3 % against 15.8 %). Details, training curve and comparison tables in
+[REPORT.md](REPORT.md). Its weights are the committed `finetuned.safetensors`.
 
 ## Data
 
@@ -52,16 +58,16 @@ Follow training with `tensorboard --logdir ml-models/finetune/ppocrv6/work/runs`
 
 ## Settings
 
-| setting        | default                                | note                                        |
-| -------------- | -------------------------------------- | ------------------------------------------- |
-| `EPOCHS`       | 20                                     | fixed; cosine decay of the rate over all    |
-| `BATCH`        | 64                                     | lower it if the GPU runs out of memory      |
-| `LR`           | 2e-4                                   | from-scratch default is 5e-4                |
-| `WARMUP`       | 500                                    | steps                                       |
-| `VAL_FRACTION` | 0.1                                    |                                             |
-| `SEED`         | 0                                      | validation split and training               |
-| `WORKERS`      | CPUs, at most 8                        | data loading                                |
-| `RUN_DIR`      | `work/runs/<date>`                     | set it to a stopped run's folder to resume  |
+| setting        | default            | note                                       |
+| -------------- | ------------------ | ------------------------------------------ |
+| `EPOCHS`       | 20                 | fixed; cosine decay of the rate over all   |
+| `BATCH`        | 64                 | lower it if the GPU runs out of memory     |
+| `LR`           | 2e-4               | from-scratch default is 5e-4               |
+| `WARMUP`       | 500                | steps                                      |
+| `VAL_FRACTION` | 0.1                |                                            |
+| `SEED`         | 0                  | validation split and training              |
+| `WORKERS`      | CPUs, at most 8    | data loading                               |
+| `RUN_DIR`      | `work/runs/<date>` | set it to a stopped run's folder to resume |
 
 Optimizer and schedule are the PP-OCRv6 defaults of kraken: AdamW+Muon, weight decay
 0.01, per-step warmup then cosine decay, with augmentation, in bf16 mixed precision on
