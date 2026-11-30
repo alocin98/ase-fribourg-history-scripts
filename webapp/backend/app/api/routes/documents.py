@@ -24,6 +24,7 @@ from app.api.dependencies.injection import (
     UserServiceDep,
 )
 from app.api.dependencies.pdf import build_document_pdf
+from app.api.dependencies.pdf_files import extract_and_upload_pdf_pages
 from app.api.dependencies.zip_files import extract_and_upload_pages
 from app.api.schemas.documents import (
     DocumentCreate,
@@ -38,6 +39,7 @@ from app.api.schemas.documents import (
 from app.api.schemas.transcriptions import PageTranscriptionRead
 from app.infrastructure.database.session import get_db
 from app.infrastructure.storage.s3 import (
+    delete_file,
     delete_prefix,
     download_file,
 )
@@ -108,7 +110,7 @@ async def create_document(
     response_model=DocumentUploadResponse,
     dependencies=[Security(csrf_header)],
     name="upload_files_to_document",
-    description="Upload a ZIP file containing images to an existing document.",
+    description="Upload a ZIP of images or a PDF to an existing document.",
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_files_to_document(
@@ -118,6 +120,7 @@ async def upload_files_to_document(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
+    pages = []
     await require_document_access(
         service,
         document_id,
@@ -133,20 +136,43 @@ async def upload_files_to_document(
         raise HTTPException(status_code=403, detail="Editor access required")
 
     try:
-        pages = await extract_and_upload_pages(file, document_id)
+        filename = file.filename or ""
+        suffix = filename.rsplit(".", maxsplit=1)[-1].lower() if "." in filename else ""
+        if suffix not in {"zip", "pdf"}:
+            raise HTTPException(
+                status_code=400, detail="Only ZIP and PDF files are accepted"
+            )
+
+        existing_pages = await service.list_all_pages(document_id, current_user.id)
+        first_page_number = (
+            max(
+                (page.page_number for page in existing_pages),
+                default=0,
+            )
+            + 1
+        )
+        if suffix == "zip":
+            pages = await extract_and_upload_pages(file, document_id, first_page_number)
+        else:
+            pages = await extract_and_upload_pdf_pages(
+                file, document_id, first_page_number
+            )
         await service.create_pages(document_id=document_id, pages=pages)
         return DocumentUploadResponse(id=document.id)
     except HTTPException:
         await session.rollback()
-        await delete_prefix(f"{document_id}/")
+        for page in pages:
+            await delete_file(str(page["image_key"]))
         raise
     except (zipfile.BadZipFile, OSError) as e:
         await session.rollback()
-        await delete_prefix(f"{document_id}/")
-        raise HTTPException(status_code=400, detail="Invalid ZIP file") from e
+        for page in pages:
+            await delete_file(str(page["image_key"]))
+        raise HTTPException(status_code=400, detail="Invalid uploaded file") from e
     except Exception:
         await session.rollback()
-        await delete_prefix(f"{document_id}/")
+        for page in pages:
+            await delete_file(str(page["image_key"]))
         raise
     finally:
         await file.close()
@@ -421,10 +447,18 @@ async def get_page_transcription(
     if page is None:
         raise HTTPException(status_code=404, detail="Page not found")
 
-    transcription = await transcription_service.get_page_transcription(page_id)
-    if transcription is None:
+    found = await transcription_service.get_page_transcription_with_entities(page_id)
+    if found is None:
         raise HTTPException(status_code=404, detail="Transcription not found")
-    return transcription
+    transcription, entities = found
+    return PageTranscriptionRead(
+        page_id=transcription.page_id,
+        text=transcription.text,
+        lines=transcription.lines,
+        image_width=transcription.image_width,
+        image_height=transcription.image_height,
+        entities=entities.entities if entities is not None else None,
+    )
 
 
 @router.get(
