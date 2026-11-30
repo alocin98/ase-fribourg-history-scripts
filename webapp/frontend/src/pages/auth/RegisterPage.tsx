@@ -96,7 +96,7 @@ export default function RegisterPage() {
 
       {/* Nom et email sur la première ligne, les deux mots de passe sur la seconde. */}
       <main
-        className={`mx-auto flex min-h-0 w-full max-w-[760px] flex-1 items-center px-5 py-4 sm:px-8 ${enterAnimation}`}
+        className={`mx-auto flex min-h-0 w-full max-w-[760px] flex-1 items-center px-5 py-4 max-lg:items-start max-lg:overflow-y-auto max-lg:pt-4 sm:px-8 md:max-lg:pt-12 ${enterAnimation}`}
       >
         <div className="w-full overflow-hidden rounded-2xl border border-[#dfd1b9] bg-[#fffdf8] bg-[radial-gradient(16px_16px_at_0_0,rgba(138,90,43,0.7),transparent_72%),radial-gradient(16px_16px_at_100%_100%,rgba(138,90,43,0.7),transparent_72%)] px-7 py-7 shadow-[0_10px_28px_rgba(90,60,25,0.06)] max-[640px]:px-5 max-[480px]:px-4">
           <h1 className="m-0 font-serif text-[1.6rem] leading-[1.2] font-semibold text-[#2a1d10]">
