@@ -81,7 +81,10 @@ async def extract_and_upload_pages(
                     image_path = (
                         pages_dir / f"{page_number:04d}{safe_path.suffix.lower()}"
                     )
-                    with archive.open(member) as source, image_path.open("wb") as target:
+                    with (
+                        archive.open(member) as source,
+                        image_path.open("wb") as target,
+                    ):
                         while chunk := source.read(1024 * 1024):
                             target.write(chunk)
                     with Image.open(image_path) as image:

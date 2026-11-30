@@ -178,10 +178,7 @@ async def transcribe_document(job_id: UUID) -> None:
         if job is None:
             return
 
-        pages = await service.get_document_pages(
-            document_id=job.document_id,
-            owner_id=job.owner_id,
-        )
+        pages = await service.get_document_pages_for_worker(job.document_id)
         # Un rollback expire les objets de la session : détachés, ils restent lisibles
         # pour les pages suivantes.
         session.expunge_all()

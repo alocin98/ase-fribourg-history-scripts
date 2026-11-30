@@ -17,9 +17,9 @@ type Props = {
 }
 
 const entityColors = {
-  person: 'bg-[#dbeafe] decoration-[#2563eb]',
-  date: 'bg-[#fef3c7] decoration-[#d97706]',
-  location: 'bg-[#dcfce7] decoration-[#16a34a]',
+  person: 'bg-[#efdde3] decoration-[#8e3b5f]',
+  date: 'bg-[#f6e3b4] decoration-[#a16207]',
+  location: 'bg-[#d9e8de] decoration-[#2f6b4f]',
 }
 
 function highlightedText(
@@ -79,7 +79,7 @@ export default function TranscriptionLine({
       <button
         ref={ref}
         type="button"
-        className={`group grid w-full cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-lg px-2 py-1 text-left font-sans text-[0.98rem] leading-7 text-[#27272a] ${active ? 'bg-[#eef2ff]' : 'hover:bg-[#fafafa]'}`}
+        className={`group grid w-full cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-lg px-2 py-1 text-left font-sans text-[0.98rem] leading-7 text-[#33251a] ${active ? 'bg-[#f5ead6]' : 'hover:bg-[#faf5ec]'}`}
         aria-haspopup="dialog"
         onMouseEnter={() => onHover(line.index)}
         onMouseLeave={() => onHover(null)}
@@ -87,7 +87,7 @@ export default function TranscriptionLine({
         onBlur={() => onHover(null)}
         onClick={() => onOpen(line.index)}
       >
-        <span className="text-right font-sans text-[0.72rem] text-[#a1a1aa] tabular-nums">
+        <span className="text-right font-sans text-[0.72rem] text-[#a8957b] tabular-nums">
           {line.index}
         </span>
         <span className="break-words whitespace-pre-wrap">
@@ -99,7 +99,7 @@ export default function TranscriptionLine({
               onEntityInspect,
             )
           ) : (
-            <span className="text-[#a1a1aa]">—</span>
+            <span className="text-[#a8957b]">—</span>
           )}
         </span>
         {line.confidence !== null && (

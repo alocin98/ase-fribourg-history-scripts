@@ -4,7 +4,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.documents import Document, Page
+from app.models.documents import Document, DocumentShare, Page
 from app.models.transcriptions import (
     PageTranscription,
     TranscriptionEntities,
@@ -162,7 +162,7 @@ class TranscriptionRepository:
         self,
         document_id: UUID,
         page_id: UUID,
-        owner_id: UUID,
+        user_id: UUID,
     ) -> PageTranscription | None:
         return await self.session.scalar(
             select(PageTranscription)
@@ -171,7 +171,15 @@ class TranscriptionRepository:
             .where(
                 Page.id == page_id,
                 Page.document_id == document_id,
-                Document.owner_id == owner_id,
+                (Document.owner_id == user_id)
+                | (
+                    select(DocumentShare.document_id)
+                    .where(
+                        DocumentShare.document_id == Document.id,
+                        DocumentShare.user_id == user_id,
+                    )
+                    .exists()
+                ),
             )
         )
 
@@ -228,7 +236,7 @@ class TranscriptionRepository:
     async def get_document_pages_with_transcriptions(
         self,
         document_id: UUID,
-        owner_id: UUID,
+        user_id: UUID,
     ) -> list[tuple[Page, PageTranscription | None, TranscriptionEntities | None]]:
         result = await self.session.execute(
             select(Page, PageTranscription, TranscriptionEntities)
@@ -243,7 +251,34 @@ class TranscriptionRepository:
             )
             .where(
                 Page.document_id == document_id,
-                Document.owner_id == owner_id,
+                (Document.owner_id == user_id)
+                | (
+                    select(DocumentShare.document_id)
+                    .where(
+                        DocumentShare.document_id == Document.id,
+                        DocumentShare.user_id == user_id,
+                    )
+                    .exists()
+                ),
+            )
+            .order_by(Page.page_number)
+        )
+        return list(result.all())
+
+    async def get_document_pages_for_worker(
+        self,
+        document_id: UUID,
+    ) -> list[tuple[Page, PageTranscription | None, TranscriptionEntities | None]]:
+        result = await self.session.execute(
+            select(Page, PageTranscription, TranscriptionEntities)
+            .where(Page.document_id == document_id)
+            .outerjoin(
+                PageTranscription,
+                PageTranscription.page_id == Page.id,
+            )
+            .outerjoin(
+                TranscriptionEntities,
+                TranscriptionEntities.transcription_id == PageTranscription.id,
             )
             .order_by(Page.page_number)
         )
