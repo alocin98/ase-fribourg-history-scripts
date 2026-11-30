@@ -68,9 +68,14 @@ only when Transkribus marks them as corrected (`GT`, `FINAL` or `DONE`), they ha
 
 ## Test sample
 
-`test_sample.zip` (~32 MB) holds 15 pages drawn at random (fixed seed) from the **test** split,
-at least 2 per group, for quickly trying out the backend and frontend without downloading the
-full dataset. It has the same layout as the full download:
+`quick_testset.zip` (~42 MB) holds the 30 pages of the benchmark's `quick` set
+(`ml-models/benchmark/subsets/quick.txt`, 5 per group), for quickly trying out the backend and
+frontend without downloading the full dataset. It contains **images only**, in
+`quick_testset/<group>/`, so it can be imported as-is in the webapp (the upload rejects ZIPs
+containing non-image files); the ground truth stays in `manuscripts/test/`. To keep it small,
+PNGs were converted to JPEG (quality 85) and pages longer than 4000 px were scaled down to
+4000 px (unless that made the file larger).
 
-The `valais_*` pages are CC-BY-NC 4.0 (non-commercial); the rest are CC-BY 4.0 or public domain.
-Sources and licences are in the `source` column of `metadata.csv` and in `manuscripts/README.md`.
+The `grand_tour` pages are CC-BY-SA 4.0, the `lassberg` pages CC-BY 4.0; the rest are CC-BY 4.0
+or public domain. Sources and licences are in the `source` column of `metadata.csv` and
+`metadata_added.csv`, and in `manuscripts/README.md`.
