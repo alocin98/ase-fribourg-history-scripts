@@ -455,7 +455,7 @@ export default function DocumentOverviewPage() {
 
   return (
     <DocumentsFrame>
-      <main className="flex h-full min-h-0 flex-col overflow-hidden px-5 py-6 sm:px-8 lg:px-10">
+      <main className="flex h-full min-h-0 flex-col overflow-hidden px-5 py-6 max-[899px]:overflow-y-auto sm:px-8 lg:px-10">
         {document === undefined ? (
           <p className="m-0 font-sans text-[1rem] text-[#6b5a45]">{t('common.loading')}</p>
         ) : document === null ? (
@@ -515,7 +515,7 @@ export default function DocumentOverviewPage() {
                   </div>
                 )}
               </div>
-              <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto sm:justify-end">
+              <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 max-sm:gap-1 sm:w-auto sm:justify-end">
                 <DocumentActions
                   id={documentId}
                   showView={false}
@@ -605,7 +605,7 @@ export default function DocumentOverviewPage() {
                 {canEdit && (remainingIds.length > 0 || documentJob) && (
                   <button
                     type="button"
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-3 font-sans text-[0.75rem] font-bold whitespace-nowrap text-white disabled:cursor-not-allowed disabled:opacity-70"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-3 max-sm:px-2.5 font-sans text-[0.75rem] font-bold whitespace-nowrap text-white disabled:cursor-not-allowed disabled:opacity-70"
                     disabled={documentJob !== null || pendingId !== null}
                     onClick={() => {
                       void transcribeRemaining()
@@ -617,18 +617,27 @@ export default function DocumentOverviewPage() {
                         aria-hidden="true"
                       />
                     )}
-                    {documentJob
-                      ? t('documents.transcribingProgress', {
-                          done: doneCount,
-                          total: documentJob.pageIds.length,
-                        })
-                      : t('documents.transcribeRemaining', { count: remainingIds.length })}
+                    {documentJob ? (
+                      t('documents.transcribingProgress', {
+                        done: doneCount,
+                        total: documentJob.pageIds.length,
+                      })
+                    ) : (
+                      <>
+                        <span className="max-sm:hidden">
+                          {t('documents.transcribeRemaining', { count: remainingIds.length })}
+                        </span>
+                        <span className="sm:hidden">
+                          {t('documents.transcribeRemainingShort', { count: remainingIds.length })}
+                        </span>
+                      </>
+                    )}
                   </button>
                 )}
                 {canEdit && (
                   <button
                     type="button"
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-3 font-sans text-[0.75rem] font-bold whitespace-nowrap text-[#7a4d22] hover:bg-[#8a5a2b] hover:text-white"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-3 max-sm:px-2.5 font-sans text-[0.75rem] font-bold whitespace-nowrap text-[#7a4d22] hover:bg-[#8a5a2b] hover:text-white"
                     onClick={() => setIsOpen(true)}
                   >
                     {t('documents.upload')}
@@ -651,8 +660,8 @@ export default function DocumentOverviewPage() {
                 {t('errors.deleteFailed')}
               </p>
             )}
-            <div className="mt-6 grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 overflow-hidden min-[900px]:grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,1.45fr)]">
-              <section className={`${panelClass} p-3`}>
+            <div className="mt-6 grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 overflow-hidden max-[899px]:flex-none max-[899px]:overflow-visible min-[900px]:grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,1.45fr)]">
+              <section className={`${panelClass} p-3 max-[899px]:max-h-60`}>
                 <h2 className="m-0 shrink-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#6b5a45] uppercase">
                   {t('documents.images')}
                 </h2>
@@ -708,7 +717,9 @@ export default function DocumentOverviewPage() {
                   </ol>
                 )}
               </section>
-              <section className={`${panelClass} p-3`}>
+              <section
+                className={`${panelClass} p-3 max-[899px]:h-[65dvh] max-[899px]:min-h-[22rem]`}
+              >
                 {shownText && lines.length > 0 && <PageRating lines={lines} />}
                 <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-[#fffdf8]">
                   {selectedId && (
@@ -750,7 +761,7 @@ export default function DocumentOverviewPage() {
                   </div>
                 )}
               </section>
-              <section className={`${panelClass} relative p-5`}>
+              <section className={`${panelClass} relative p-5 max-[899px]:min-h-[20rem]`}>
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <h2 className="m-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#6b5a45] uppercase">
                     {t('documents.transcription')}

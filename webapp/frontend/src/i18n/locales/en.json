@@ -14,13 +14,15 @@
     "auth": "Authentication",
     "main": "Main navigation",
     "openMenu": "Open the menu",
-    "closeMenu": "Close the menu"
+    "closeMenu": "Close the menu",
+    "languageLabel": "Language"
   },
   "search": {
     "label": "Search transcriptions",
     "placeholder": "Search for a word…",
     "results": "Search results",
     "empty": "No results for this search.",
+    "minChars": "Type at least {{n}} characters.",
     "page": "page {{n}}"
   },
   "home": {
@@ -188,6 +190,8 @@
     },
     "transcribeRemaining_one": "Transcribe remaining page ({{count}})",
     "transcribeRemaining_other": "Transcribe remaining pages ({{count}})",
+    "transcribeRemainingShort_one": "Transcribe ({{count}})",
+    "transcribeRemainingShort_other": "Transcribe ({{count}})",
     "transcribingProgress": "Transcribing… {{done}}/{{total}}",
     "exportPdf": "Export as PDF",
     "exportingPdf": "Exporting PDF…",

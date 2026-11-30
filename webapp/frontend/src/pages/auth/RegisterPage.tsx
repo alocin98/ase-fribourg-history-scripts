@@ -7,6 +7,7 @@ import type { ErrorKey } from '../../i18n'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthProvider'
 import Brand from '../../components/Brand'
+import HeaderMenu, { MenuLanguage, MenuLink } from '../../components/HeaderMenu'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
 import { useAuthTransition } from './useAuthTransition'
 
@@ -16,7 +17,7 @@ const labelClass = 'flex flex-col gap-1.5 font-sans text-[0.85rem] font-semibold
 const navLinkClass =
   'inline-flex h-8 items-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-2.5 font-sans text-[0.72rem] font-bold text-[#7a4d22] no-underline hover:bg-[#8a5a2b] hover:text-white'
 const navigationClass =
-  'flex w-full items-center justify-between gap-3 px-5 py-5 sm:px-8 lg:px-10 max-[640px]:flex-wrap'
+  'flex w-full items-center justify-between gap-3 px-5 py-5 sm:px-8 lg:px-10 max-[640px]:flex-wrap max-sm:flex-nowrap max-sm:px-4 max-sm:py-3'
 const submitClass =
   'w-fit shrink-0 cursor-pointer rounded-full border border-[#8a5a2b] bg-[#fffdf8] px-5 py-2.5 font-sans text-[0.95rem] font-bold text-[#8a5a2b] hover:bg-[#8a5a2b] hover:text-white disabled:cursor-not-allowed disabled:opacity-60'
 
@@ -77,7 +78,7 @@ export default function RegisterPage() {
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f4ede0] font-sans text-[#2a1d10]">
       <nav className={navigationClass} aria-label={t('nav.auth')}>
         <Brand />
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 max-sm:hidden">
           <LanguageSwitcher compact />
           <Link to="/" className={navLinkClass}>
             {t('nav.home')}
@@ -86,6 +87,11 @@ export default function RegisterPage() {
             {t('nav.signIn')}
           </Link>
         </div>
+        <HeaderMenu className="sm:hidden">
+          <MenuLink to="/">{t('nav.home')}</MenuLink>
+          <MenuLink to="/login">{t('nav.signIn')}</MenuLink>
+          <MenuLanguage />
+        </HeaderMenu>
       </nav>
 
       {/* Nom et email sur la première ligne, les deux mots de passe sur la seconde. */}
