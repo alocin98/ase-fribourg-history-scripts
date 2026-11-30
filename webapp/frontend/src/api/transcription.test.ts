@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getPageTranscription } from './transcription'
+import { getActiveJobs, getPageTranscription, waitForPageTranscription } from './transcription'
 
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'Content-Type': 'application/json' },
   })
 }
@@ -40,5 +40,56 @@ describe('getPageTranscription', () => {
     const transcription = await getPageTranscription('doc', 'page')
 
     expect(transcription).toMatchObject({ complete: true, entities: null })
+  })
+})
+
+describe('resuming a transcription after a reload', () => {
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  it('lists the jobs still running for the document', async () => {
+    const jobs = [
+      { job_id: 'job-1', status: 'in_progress', page_id: 'page' },
+      { job_id: 'job-2', status: 'queued', page_id: null },
+    ]
+    fetchMock.mockResolvedValue(jsonResponse(jobs))
+
+    expect(await getActiveJobs('doc')).toEqual(jobs)
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/transcriptions/document/doc/jobs')
+  })
+
+  it('treats a document it cannot read as having no running jobs', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: 'Document not found' }, 404))
+
+    expect(await getActiveJobs('doc')).toEqual([])
+  })
+
+  it('follows an existing job until the page transcription is saved', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'token' })
+      if (url.endsWith('/transcriptions/jobs/job-1')) {
+        return jsonResponse({ job_id: 'job-1', status: 'completed' })
+      }
+      if (url.endsWith('/documents/doc/pages/page/transcription')) {
+        return jsonResponse({ text: line.text, lines: [line], entities: [london] })
+      }
+      return jsonResponse({ detail: 'unexpected ' + url }, 500)
+    })
+
+    const transcription = await waitForPageTranscription('doc', 'page', 'job-1')
+
+    expect(transcription).toMatchObject({ text: line.text, complete: true })
+    // Aucun nouveau job n'est lancé : on suit celui qui existe déjà.
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(posts).toEqual([])
   })
 })

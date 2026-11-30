@@ -3,7 +3,7 @@
 import io
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
@@ -37,17 +37,12 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Handwriting OCR (Kraken BLLA + TrOCR)", lifespan=lifespan)
+app = FastAPI(title="Handwriting OCR (Kraken BLLA + PP-OCRv6)", lifespan=lifespan)
 
 
 @app.post("/predict")
 def predict(
     file: UploadFile = File(..., description="Page manuscrite (JPG/PNG)"),
-    y_tolerance: int = Query(
-        60,
-        ge=0,
-        description="Écart vertical max (px) pour fusionner les fragments BLLA",
-    ),
 ):
     try:
         image = ImageOps.exif_transpose(
@@ -58,7 +53,7 @@ def predict(
             status_code=400, detail="Le fichier envoyé n'est pas une image lisible."
         ) from None
 
-    result = pipeline(image, y_tolerance=y_tolerance)
+    result = pipeline(image)
     if not result["lines"]:
         raise HTTPException(
             status_code=422, detail="BLLA n'a trouvé aucune ligne de texte."

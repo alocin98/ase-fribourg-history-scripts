@@ -19,8 +19,11 @@ import {
 import {
   getEntitySummary,
   getPageTranscription,
+  getActiveJobs,
   transcribeDocument,
   transcribePage,
+  waitForDocumentTranscription,
+  waitForPageTranscription,
   type EntitySummary,
   type PageTranscription,
   type RecognizedEntity,
@@ -52,6 +55,19 @@ const SHOW_ENTITIES_KEY = 'ase_show_entities'
 
 // Une page reste à transcrire sans transcription, avec une ancienne (texte seul),
 // ou tant que ses entités n'ont pas été trouvées.
+function withId(ids: string[], id: string): string[] {
+  return ids.includes(id) ? ids : [...ids, id]
+}
+
+function without(ids: string[], id: string): string[] {
+  return ids.includes(id) ? ids.filter((current) => current !== id) : ids
+}
+
+function abortAll(controllers: Map<string, AbortController>) {
+  for (const controller of controllers.values()) controller.abort()
+  controllers.clear()
+}
+
 function needsWork(transcription: PageTranscription | null | undefined): boolean {
   if (transcription === undefined) return false
   return transcription === null || !transcription.complete || transcription.entities === null
@@ -105,13 +121,23 @@ export default function DocumentOverviewPage() {
     from: 'text' | 'image'
   } | null>(null)
   const [opened, setOpened] = useState<{ pageId: string; index: number } | null>(null)
-  const [pendingId, setPendingId] = useState<string | null>(null)
-  const [failedId, setFailedId] = useState<string | null>(null)
-  const pollAbort = useRef<AbortController | null>(null)
+  // Pages dont la transcription est en cours ou a échoué. Chaque page a son propre suivi :
+  // lancer une page n'arrête pas de suivre les autres.
+  const [pendingIds, setPendingIds] = useState<string[]>([])
+  const [failedIds, setFailedIds] = useState<string[]>([])
+  const pollAborts = useRef(new Map<string, AbortController>())
   // Transcription des pages restantes : pages attendues par le job en cours.
   const [documentJob, setDocumentJob] = useState<{ pageIds: string[] } | null>(null)
   const [documentJobFailed, setDocumentJobFailed] = useState(false)
   const documentAbort = useRef<AbortController | null>(null)
+  // Dernières versions des fonctions de suivi, pour les appeler depuis le chargement.
+  const followers = useRef<{
+    page: (pageId: string, wait: (signal: AbortSignal) => Promise<PageTranscription>) => void
+    document: (
+      pageIds: string[],
+      wait: (signal: AbortSignal, onTick: () => void) => Promise<void>,
+    ) => void
+  } | null>(null)
   const descriptionRef = useRef<HTMLParagraphElement>(null)
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [descriptionOverflows, setDescriptionOverflows] = useState(false)
@@ -128,9 +154,9 @@ export default function DocumentOverviewPage() {
     setDocumentJob(null)
     setDocumentJobFailed(false)
     documentAbort.current?.abort()
-    setPendingId(null)
-    setFailedId(null)
-    pollAbort.current?.abort()
+    setPendingIds([])
+    setFailedIds([])
+    abortAll(pollAborts.current)
     setDescriptionOpen(false)
     setDescriptionOverflows(false)
     setIsExporting(false)
@@ -149,13 +175,30 @@ export default function DocumentOverviewPage() {
             ? pageFromUrl
             : (items[0]?.id ?? null)
         setSelectedId(initial)
+        // Après un rechargement, reprendre le suivi des transcriptions encore en cours.
+        const jobs = await getActiveJobs(found.id).catch(() => [])
+        if (cancelled) return
+        for (const job of jobs) {
+          const pageId = job.page_id
+          if (pageId === null) {
+            const pageIds = items.map((page) => page.id)
+            followers.current?.document(pageIds, (signal, onTick) =>
+              waitForDocumentTranscription(job.job_id, pageIds.length, signal, onTick),
+            )
+          } else if (items.some((page) => page.id === pageId)) {
+            followers.current?.page(pageId, (signal) =>
+              waitForPageTranscription(documentId, pageId, job.job_id, signal),
+            )
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setDocument((current) => (current === undefined ? null : current))
       })
+    const pageAborts = pollAborts.current
     return () => {
       cancelled = true
-      pollAbort.current?.abort()
+      abortAll(pageAborts)
       documentAbort.current?.abort()
       entityInfoAbort.current?.abort()
     }
@@ -185,7 +228,7 @@ export default function DocumentOverviewPage() {
           if (text === null && current[pageId]) return current
           return { ...current, [pageId]: text }
         })
-        if (text !== null) setFailedId((current) => (current === pageId ? null : current))
+        if (text !== null) setFailedIds((current) => without(current, pageId))
       })
       .catch(() => {
         if (cancelled) return
@@ -310,25 +353,37 @@ export default function DocumentOverviewPage() {
     }
   }
 
-  const transcribe = async () => {
-    if (!selectedId || pendingId === selectedId) return
-    pollAbort.current?.abort()
+  // Suit le job d'une page (lancé à l'instant ou retrouvé après un rechargement)
+  // jusqu'à son texte, en affichant la page comme « en cours » pendant ce temps.
+  const followPageJob = async (
+    pageId: string,
+    wait: (signal: AbortSignal) => Promise<PageTranscription>,
+  ) => {
+    pollAborts.current.get(pageId)?.abort()
     const controller = new AbortController()
-    pollAbort.current = controller
-    const pageId = selectedId
-    setPendingId(pageId)
-    setFailedId((current) => (current === pageId ? null : current))
+    pollAborts.current.set(pageId, controller)
+    setPendingIds((current) => withId(current, pageId))
+    setFailedIds((current) => without(current, pageId))
     try {
-      const text = await transcribePage(documentId, pageId, controller.signal)
+      const text = await wait(controller.signal)
       if (controller.signal.aborted) return
       setTexts((current) => ({ ...current, [pageId]: text }))
-      setFailedId((current) => (current === pageId ? null : current))
+      setFailedIds((current) => without(current, pageId))
     } catch {
       if (controller.signal.aborted) return
-      setFailedId(pageId)
+      setFailedIds((current) => withId(current, pageId))
     } finally {
-      if (pollAbort.current === controller) setPendingId(null)
+      if (pollAborts.current.get(pageId) === controller) {
+        pollAborts.current.delete(pageId)
+        setPendingIds((current) => without(current, pageId))
+      }
     }
+  }
+
+  const transcribe = async () => {
+    if (!selectedId || pendingIds.includes(selectedId)) return
+    const pageId = selectedId
+    await followPageJob(pageId, (signal) => transcribePage(documentId, pageId, signal))
   }
 
   // Relit les pages données une par une et remplace leur transcription quand elle existe.
@@ -352,17 +407,20 @@ export default function DocumentOverviewPage() {
     if (needsWork(texts[page.id])) remainingIds.push(page.id)
   }
 
-  const transcribeRemaining = async () => {
-    if (documentJob || remainingIds.length === 0) return
+  // Suit le job du document (lancé à l'instant ou retrouvé après un rechargement),
+  // en relisant au fil du job les pages qu'il termine.
+  const followDocumentJob = async (
+    pageIds: string[],
+    wait: (signal: AbortSignal, onTick: () => void) => Promise<void>,
+  ) => {
     documentAbort.current?.abort()
     const controller = new AbortController()
     documentAbort.current = controller
-    const pageIds = remainingIds
     setDocumentJob({ pageIds })
     setDocumentJobFailed(false)
     let lastRefresh = 0
     try {
-      await transcribeDocument(documentId, pageIds.length, controller.signal, () => {
+      await wait(controller.signal, () => {
         // Les pages finies apparaissent au fil du job, sans relire à chaque sondage.
         if (Date.now() - lastRefresh < REFRESH_INTERVAL_MS) return
         lastRefresh = Date.now()
@@ -376,11 +434,25 @@ export default function DocumentOverviewPage() {
     if (documentAbort.current === controller) setDocumentJob(null)
   }
 
+  useLayoutEffect(() => {
+    followers.current = {
+      page: (pageId, wait) => void followPageJob(pageId, wait),
+      document: (pageIds, wait) => void followDocumentJob(pageIds, wait),
+    }
+  })
+
+  const transcribeRemaining = async () => {
+    if (documentJob || remainingIds.length === 0) return
+    const pageIds = remainingIds
+    await followDocumentJob(pageIds, (signal, onTick) =>
+      transcribeDocument(documentId, pageIds.length, signal, onTick),
+    )
+  }
+
   const shownText = selectedId ? texts[selectedId] : undefined
-  // Sans image, selectedId et pendingId valent tous deux null : ne pas les comparer.
-  const isPending = selectedId !== null && pendingId === selectedId
+  const isPending = selectedId !== null && pendingIds.includes(selectedId)
   const waiting = isPending && !shownText
-  const failed = selectedId !== null && failedId === selectedId && !shownText
+  const failed = selectedId !== null && failedIds.includes(selectedId) && !shownText
   const imageSize = shownText ? shownText.imageSize : null
   const lines = shownText ? linesOf(shownText) : []
   const lineEntities =
@@ -606,7 +678,7 @@ export default function DocumentOverviewPage() {
                   <button
                     type="button"
                     className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-3 font-sans text-[0.75rem] font-bold whitespace-nowrap text-white disabled:cursor-not-allowed disabled:opacity-70"
-                    disabled={documentJob !== null || pendingId !== null}
+                    disabled={documentJob !== null || pendingIds.length > 0}
                     onClick={() => {
                       void transcribeRemaining()
                     }}

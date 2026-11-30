@@ -5,7 +5,7 @@ from app import main
 
 
 class FakePipeline:
-    """Stands in for the real pipeline so tests don't load the Kraken/TrOCR models."""
+    """Stands in for the real pipeline so tests don't load the Kraken/PP-OCRv6 models."""
 
     def __init__(self):
         self.lines = [
@@ -18,7 +18,7 @@ class FakePipeline:
             }
         ]
 
-    def __call__(self, image, y_tolerance=60):
+    def __call__(self, image):
         return {
             "text": " ".join(line["text"] for line in self.lines),
             "lines": self.lines,
