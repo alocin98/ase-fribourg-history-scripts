@@ -82,7 +82,7 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
           <Brand />
           {documentId && (
             <>
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 justify-center px-4 lg:flex">
+              <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 z-50 justify-center px-4 lg:flex">
                 <div className="pointer-events-auto w-full max-w-[17.25rem]">
                   <TranscriptionSearch documentId={documentId} />
                 </div>
