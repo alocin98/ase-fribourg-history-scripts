@@ -210,7 +210,7 @@ async def transcribe_document(job_id: UUID) -> None:
                     pending.append(result)
                     if result.entities is None:
                         failed = True
-                if len(pending) >= 20:
+                if len(pending) >= 1:
                     await flush_pending()
             except Exception:
                 logger.exception("Transcription of page %s failed", page.id)

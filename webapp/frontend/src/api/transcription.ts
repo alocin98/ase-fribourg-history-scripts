@@ -289,29 +289,25 @@ export async function transcribeDocument(
   return waitForDocumentTranscription(jobId, pageCount, signal, onTick)
 }
 
-export type TranscriptionSearchHit = {
-  document_id: string
-  document_name: string
+// Une page du document dont la transcription contient le terme cherché.
+export type DocumentSearchHit = {
   page_id: string
   page_number: number
-  line_index: number
-  line_text: string
+  text_excerpt: string
 }
 
-// Route attendue : GET /transcriptions/search?q=...
-export async function searchTranscriptions(
+// Le backend exige au moins 3 caractères (GET /documents/{id}/search?term=...).
+export const SEARCH_MIN_LENGTH = 3
+
+export async function searchDocument(
+  documentId: string,
   query: string,
   signal?: AbortSignal,
-): Promise<TranscriptionSearchHit[]> {
+): Promise<DocumentSearchHit[]> {
   const trimmed = query.trim()
-  if (!trimmed) return []
-  try {
-    return await request<TranscriptionSearchHit[]>(
-      `/transcriptions/search?q=${encodeURIComponent(trimmed)}`,
-      { signal },
-    )
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 501)) return []
-    throw error
-  }
+  if (trimmed.length < SEARCH_MIN_LENGTH) return []
+  return request<DocumentSearchHit[]>(
+    `/documents/${encodeURIComponent(documentId)}/search?term=${encodeURIComponent(trimmed)}`,
+    { signal },
+  )
 }

@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { listDocumentCollections, type StoredDocument } from '../../api/documents'
 import { useAuth } from '../../auth/AuthProvider'
 import Brand from '../../components/Brand'
+import HeaderMenu, { MenuButton, MenuLanguage, MenuLink } from '../../components/HeaderMenu'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
 import TranscriptionSearch from './TranscriptionSearch'
 
@@ -31,6 +32,8 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0)
   const [isLeaving, setIsLeaving] = useState(false)
   const logoutFailed = Boolean((location.state as ShellLocationState | null)?.logoutFailed)
+  // La recherche porte sur les transcriptions d'un document : elle n'apparaît que sur la page d'un document.
+  const { documentId } = useParams<{ documentId: string }>()
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1)
@@ -77,15 +80,19 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
       <div className="flex h-dvh flex-col overflow-hidden bg-[#f4ede0] font-sans text-[#2a1d10]">
         <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#e8dcc8] bg-[#fffdf8] px-5 py-3 max-[640px]:px-3">
           <Brand />
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 justify-center px-4 min-[720px]:flex">
-            <div className="pointer-events-auto w-full max-w-[17.25rem]">
-              <TranscriptionSearch />
-            </div>
-          </div>
-          <div className="w-full min-w-0 min-[720px]:hidden">
-            <TranscriptionSearch />
-          </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+          {documentId && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 z-50 justify-center px-4 lg:flex">
+                <div className="pointer-events-auto w-full max-w-[17.25rem]">
+                  <TranscriptionSearch documentId={documentId} />
+                </div>
+              </div>
+              <div className="order-last w-full min-w-0 lg:hidden">
+                <TranscriptionSearch documentId={documentId} />
+              </div>
+            </>
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 max-sm:hidden">
             <nav className="flex items-center" aria-label={t('nav.main')}>
               <NavLink
                 to="/app/documents"
@@ -111,6 +118,13 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
               {t('nav.signOut')}
             </button>
           </div>
+          <HeaderMenu className="ml-auto sm:hidden">
+            <MenuLink to="/app/documents">{t('documents.nav')}</MenuLink>
+            <MenuButton onClick={handleLogout} disabled={isLeaving}>
+              {t('nav.signOut')}
+            </MenuButton>
+            <MenuLanguage />
+          </HeaderMenu>
         </header>
         {logoutFailed && (
           <p

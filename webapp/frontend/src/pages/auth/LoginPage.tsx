@@ -7,6 +7,7 @@ import type { ErrorKey } from '../../i18n'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthProvider'
 import Brand from '../../components/Brand'
+import HeaderMenu, { MenuLanguage, MenuLink } from '../../components/HeaderMenu'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
 import { useAuthTransition } from './useAuthTransition'
 
@@ -14,7 +15,7 @@ const inputClass =
   'w-full rounded-lg border border-[#dccdb3] bg-[#fffdf8] px-3.5 py-2.5 font-sans text-base text-[#2a1d10] outline-none placeholder:text-[0.8rem] placeholder:text-[#a8957b] focus:border-[#8a5a2b] focus:shadow-[0_0_0_3px_rgba(138,90,43,0.12)]'
 const labelClass = 'flex flex-col gap-1.5 font-sans text-[0.85rem] font-semibold text-[#33251a]'
 const navigationClass =
-  'flex w-full items-center justify-between gap-3 px-5 py-5 sm:px-8 lg:px-10 max-[640px]:flex-wrap'
+  'flex w-full items-center justify-between gap-3 px-5 py-5 sm:px-8 lg:px-10 max-[640px]:flex-wrap max-sm:flex-nowrap max-sm:px-4 max-sm:py-3'
 const homeLinkClass =
   'inline-flex h-8 items-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-2.5 font-sans text-[0.72rem] font-bold text-[#7a4d22] no-underline hover:bg-[#8a5a2b] hover:text-white'
 const submitClass =
@@ -58,16 +59,21 @@ export default function LoginPage() {
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f4ede0] font-sans text-[#2a1d10]">
       <nav className={navigationClass} aria-label={t('nav.auth')}>
         <Brand />
-        <div className="flex items-center gap-1.5 max-[640px]:w-full max-[640px]:justify-between">
+        <div className="flex items-center gap-1.5 max-[640px]:w-full max-[640px]:justify-between max-sm:hidden">
           <LanguageSwitcher compact />
           <Link to="/" className={homeLinkClass}>
             {t('nav.home')}
           </Link>
         </div>
+        <HeaderMenu className="sm:hidden">
+          <MenuLink to="/">{t('nav.home')}</MenuLink>
+          <MenuLink to="/register">{t('landing.create')}</MenuLink>
+          <MenuLanguage />
+        </HeaderMenu>
       </nav>
 
       <main
-        className={`mx-auto flex min-h-0 w-full max-w-[580px] flex-1 items-center px-5 py-4 sm:px-8 ${enterAnimation}`}
+        className={`mx-auto flex min-h-0 w-full max-w-[580px] flex-1 items-center px-5 py-4 max-lg:items-start max-lg:overflow-y-auto max-lg:pt-4 sm:px-8 md:max-lg:pt-12 ${enterAnimation}`}
       >
         <div className="w-full overflow-hidden rounded-2xl border border-[#dfd1b9] bg-[#fffdf8] bg-[radial-gradient(16px_16px_at_0_0,rgba(138,90,43,0.7),transparent_72%),radial-gradient(16px_16px_at_100%_100%,rgba(138,90,43,0.7),transparent_72%)] px-7 py-6 shadow-[0_10px_28px_rgba(90,60,25,0.06)] max-[480px]:px-4">
           <h1 className="m-0 font-serif text-[1.6rem] leading-[1.2] font-semibold text-[#2a1d10]">
