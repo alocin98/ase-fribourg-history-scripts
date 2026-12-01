@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth/AuthProvider'
 import Brand from '../components/Brand'
 import DustLayer from '../components/DustLayer'
+import HeaderMenu, { MenuButton, MenuLanguage, MenuLink } from '../components/HeaderMenu'
 import LanguageSwitcher from '../components/LanguageSwitcher'
 
 const STEPS = ['step1', 'step2', 'step3'] as const
@@ -115,9 +116,9 @@ export default function WelcomePage() {
         </div>
       </div>
 
-      <header className="relative z-10 flex w-full flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-8 lg:px-12">
+      <header className="relative z-20 flex w-full shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-5 max-sm:flex-nowrap max-sm:px-4 max-sm:py-3 sm:px-8 lg:px-12">
         <Brand tone="light" />
-        <nav className="flex items-center gap-2" aria-label={t('nav.main')}>
+        <nav className="flex items-center gap-2 max-sm:hidden" aria-label={t('nav.main')}>
           <LanguageSwitcher compact tone="light" />
           {isSignedIn ? (
             <button
@@ -134,10 +135,26 @@ export default function WelcomePage() {
             </Link>
           )}
         </nav>
+        <HeaderMenu tone="light" className="sm:hidden">
+          {isSignedIn ? (
+            <>
+              <MenuLink to="/app/documents">{t('documents.nav')}</MenuLink>
+              <MenuButton onClick={() => void signOut()} disabled={isLeaving}>
+                {t('nav.signOut')}
+              </MenuButton>
+            </>
+          ) : (
+            <>
+              <MenuLink to="/login">{t('nav.signIn')}</MenuLink>
+              <MenuLink to="/register">{t('landing.create')}</MenuLink>
+            </>
+          )}
+          <MenuLanguage />
+        </HeaderMenu>
       </header>
 
       <main
-        className={`relative z-10 flex transition-[transform,opacity] duration-500 ease-in ${isExiting ? '-translate-y-10 opacity-0' : ''} min-h-0 w-full flex-1 items-center px-5 sm:px-8 lg:px-12 max-[860px]:items-end max-[860px]:pb-6`}
+        className={`relative z-10 flex transition-[transform,opacity] duration-500 ease-in ${isExiting ? '-translate-y-10 opacity-0' : ''} min-h-0 w-full flex-1 items-center px-5 sm:px-8 lg:px-12 max-[860px]:overflow-y-auto max-[860px]:pb-6 max-sm:items-start max-sm:pt-4 sm:max-[860px]:items-end-safe`}
       >
         <div className="w-full max-w-[36rem]">
           <p className="m-0 flex items-center gap-3 text-[0.72rem] font-semibold tracking-[0.22em] text-[#d9b98a] uppercase">
@@ -145,17 +162,17 @@ export default function WelcomePage() {
             {t('landing.eyebrow')}
           </p>
 
-          <h1 className="mt-5 mb-0 font-serif text-[clamp(2.3rem,4.6vw,4.2rem)] leading-[1.05] font-normal tracking-[-0.01em] text-[#f7efe0]">
+          <h1 className="mt-5 mb-0 font-serif text-[clamp(2.3rem,4.6vw,4.2rem)] max-sm:mt-3 max-sm:text-[clamp(1.9rem,9vw,2.3rem)] leading-[1.05] font-normal tracking-[-0.01em] text-[#f7efe0]">
             {t('landing.title1')}
             <br />
             <em className="text-[#e3c48f]">{t('landing.title2')}</em>
           </h1>
 
-          <p className="mt-6 mb-0 max-w-[31rem] text-[1.02rem] leading-[1.7] text-[#e8dcc6]/80">
+          <p className="mt-6 mb-0 max-w-[31rem] text-[1.02rem] max-sm:mt-4 max-sm:text-[0.95rem] leading-[1.7] text-[#e8dcc6]/80">
             {t('landing.intro')}
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3 max-sm:mt-6">
             <button
               type="button"
               className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[#e9d5b0] px-6 text-[0.95rem] font-bold text-[#2a1d10] shadow-[0_10px_30px_rgba(233,213,176,0.18)] transition hover:bg-[#f4e4c4] hover:shadow-[0_12px_36px_rgba(233,213,176,0.3)]"

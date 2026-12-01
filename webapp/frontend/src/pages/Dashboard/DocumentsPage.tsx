@@ -94,16 +94,16 @@ function DocumentsContent() {
 
   const renderTable = (items: StoredDocument[]) => (
     <div className="overflow-x-auto rounded-2xl border border-[#e8dcc8] bg-[#fffdf8]">
-      <table className="w-full min-w-[36rem] table-fixed border-collapse text-left">
+      <table className="w-full min-w-[36rem] table-fixed max-sm:min-w-0 border-collapse text-left">
         <thead>
           <tr className="border-b border-[#efe6d6]">
-            <th className="w-[34%] px-4 py-3 text-left align-top font-sans text-[0.75rem] font-bold tracking-[0.06em] text-[#9c8a72] uppercase">
+            <th className="w-[34%] px-4 py-3 max-sm:w-auto text-left align-top font-sans text-[0.75rem] font-bold tracking-[0.06em] text-[#9c8a72] uppercase">
               {t('documents.name')}
             </th>
-            <th className="px-4 py-3 text-left align-top font-sans text-[0.75rem] font-bold tracking-[0.06em] text-[#9c8a72] uppercase">
+            <th className="px-4 py-3 text-left align-top max-sm:hidden font-sans text-[0.75rem] font-bold tracking-[0.06em] text-[#9c8a72] uppercase">
               {t('documents.description')}
             </th>
-            <th className="w-36 px-4 py-3 text-right align-top font-sans text-[0.75rem] font-bold tracking-[0.06em] whitespace-nowrap text-[#9c8a72] uppercase">
+            <th className="w-36 px-4 py-3 text-right max-sm:w-28 max-sm:px-3 align-top font-sans text-[0.75rem] font-bold tracking-[0.06em] whitespace-nowrap text-[#9c8a72] uppercase">
               {t('documents.actions')}
             </th>
           </tr>
@@ -117,10 +117,10 @@ function DocumentsContent() {
                   {metaFor(document)}
                 </div>
               </td>
-              <td className="px-4 py-3 align-top font-sans text-[0.9rem] break-words text-[#6b5a45]">
+              <td className="px-4 py-3 align-top font-sans text-[0.9rem] max-sm:hidden break-words text-[#6b5a45]">
                 <span className="line-clamp-2">{document.description}</span>
               </td>
-              <td className="w-36 px-4 py-3 align-top whitespace-nowrap">
+              <td className="w-36 px-4 py-3 align-top whitespace-nowrap max-sm:w-28 max-sm:px-3">
                 <div className="flex justify-end">{actionsFor(document)}</div>
               </td>
             </tr>

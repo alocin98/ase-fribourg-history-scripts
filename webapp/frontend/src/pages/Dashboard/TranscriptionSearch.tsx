@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
-import { searchTranscriptions, type TranscriptionSearchHit } from '../../api/transcription'
+import { SEARCH_MIN_LENGTH, searchDocument, type DocumentSearchHit } from '../../api/transcription'
 
 const DEBOUNCE_MS = 300
 
@@ -32,7 +32,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   )
 }
 
-export default function TranscriptionSearch() {
+export default function TranscriptionSearch({ documentId }: { documentId: string }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const listId = useId()
@@ -41,11 +41,11 @@ export default function TranscriptionSearch() {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
-  const [hits, setHits] = useState<TranscriptionSearchHit[]>([])
+  const [hits, setHits] = useState<DocumentSearchHit[]>([])
 
   useEffect(() => {
     const trimmed = query.trim()
-    if (!trimmed) {
+    if (trimmed.length < SEARCH_MIN_LENGTH) {
       setHits([])
       setLoading(false)
       setError(false)
@@ -56,7 +56,7 @@ export default function TranscriptionSearch() {
     setLoading(true)
     setError(false)
     const timer = window.setTimeout(() => {
-      void searchTranscriptions(trimmed, controller.signal)
+      void searchDocument(documentId, trimmed, controller.signal)
         .then((results) => {
           if (controller.signal.aborted) return
           setHits(results)
@@ -77,7 +77,7 @@ export default function TranscriptionSearch() {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [query])
+  }, [documentId, query])
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -87,14 +87,16 @@ export default function TranscriptionSearch() {
     return () => window.removeEventListener('mousedown', onPointerDown)
   }, [])
 
-  const openHit = (hit: TranscriptionSearchHit) => {
+  const openHit = (hit: DocumentSearchHit) => {
     setOpen(false)
     navigate(
-      `/app/documents/${hit.document_id}/overview?page=${encodeURIComponent(hit.page_id)}&line=${hit.line_index}`,
+      `/app/documents/${encodeURIComponent(documentId)}/overview?page=${encodeURIComponent(hit.page_id)}`,
     )
   }
 
-  const showPanel = open && query.trim().length > 0
+  const trimmedQuery = query.trim()
+  const tooShort = trimmedQuery.length < SEARCH_MIN_LENGTH
+  const showPanel = open && trimmedQuery.length > 0
 
   return (
     <div ref={rootRef} className="relative w-full min-w-0">
@@ -145,7 +147,11 @@ export default function TranscriptionSearch() {
           role="listbox"
           aria-label={t('search.results')}
         >
-          {error ? (
+          {tooShort ? (
+            <p className="m-0 px-3 py-3 font-sans text-[0.85rem] text-[#6b5a45]">
+              {t('search.minChars', { n: SEARCH_MIN_LENGTH })}
+            </p>
+          ) : error ? (
             <p className="m-0 px-3 py-3 font-sans text-[0.85rem] text-[#dc2626]" role="alert">
               {t('errors.searchFailed')}
             </p>
@@ -160,25 +166,18 @@ export default function TranscriptionSearch() {
           ) : (
             <ul className="m-0 list-none p-1.5">
               {hits.map((hit) => (
-                <li key={`${hit.document_id}-${hit.page_id}-${hit.line_index}`}>
+                <li key={hit.page_id}>
                   <button
                     type="button"
                     role="option"
                     className="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-[#f4ede0]"
                     onClick={() => openHit(hit)}
                   >
-                    <span className="truncate font-sans text-[0.78rem] font-semibold text-[#7a4d22]">
-                      {hit.document_name}
-                      <span className="font-normal text-[#9c8a72]">
-                        {' '}
-                        · {t('search.page', { n: hit.page_number })}
-                      </span>
+                    <span className="truncate font-sans text-[0.78rem] font-semibold text-[#7a4d22] first-letter:uppercase">
+                      {t('search.page', { n: hit.page_number })}
                     </span>
                     <span className="line-clamp-2 font-sans text-[0.88rem] leading-6 text-[#33251a]">
-                      <span className="mr-1.5 text-[0.72rem] text-[#a8957b] tabular-nums">
-                        {hit.line_index}
-                      </span>
-                      <HighlightedText text={hit.line_text} query={query} />
+                      <HighlightedText text={hit.text_excerpt} query={query} />
                     </span>
                   </button>
                 </li>

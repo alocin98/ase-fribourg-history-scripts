@@ -14,13 +14,15 @@
     "auth": "Authentification",
     "main": "Navigation principale",
     "openMenu": "Ouvrir le menu",
-    "closeMenu": "Fermer le menu"
+    "closeMenu": "Fermer le menu",
+    "languageLabel": "Langue"
   },
   "search": {
     "label": "Rechercher dans les transcriptions",
     "placeholder": "Rechercher un mot…",
     "results": "Résultats de recherche",
     "empty": "Aucun résultat pour cette recherche.",
+    "minChars": "Tapez au moins {{n}} caractères.",
     "page": "page {{n}}"
   },
   "home": {
@@ -188,6 +190,9 @@
     },
     "transcribeRemaining_one": "Transcrire la page restante ({{count}})",
     "transcribeRemaining_other": "Transcrire les pages restantes ({{count}})",
+    "transcribeRemainingShort_one": "Transcrire ({{count}})",
+    "transcribeRemainingShort_other": "Transcrire ({{count}})",
+    "progress": { "label": "Transcription en cours", "count": "{{done}}/{{total}} pages" },
     "transcribingProgress": "Transcription… {{done}}/{{total}}",
     "exportPdf": "Exporter en PDF",
     "exportingPdf": "Export PDF…",

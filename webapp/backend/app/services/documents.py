@@ -168,8 +168,8 @@ class DocumentService:
             text = transcription.text or ""
             match_index = text.casefold().find(search_query)
 
-            start = max(0, match_index - 80)
-            end = min(len(text), match_index + len(query) + 80)
+            start = max(0, match_index - 15)
+            end = min(len(text), match_index + len(query) + 15)
             excerpt = text[start:end].strip()
 
             if start > 0:
