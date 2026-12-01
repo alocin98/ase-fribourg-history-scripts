@@ -21,7 +21,7 @@ from app.models.documents import Document
 
 async def build_document_pdf(
     document: Document,
-    pages: list[tuple[object, object | None]],
+    pages: list[tuple[object, object | None, object | None]],
 ) -> BytesIO:
     pdf = BytesIO()
     pdf_document = SimpleDocTemplate(
@@ -143,7 +143,7 @@ async def build_document_pdf(
 
     story.append(PageBreak())
 
-    for index, (page, transcription) in enumerate(pages):
+    for index, (page, transcription, _entities) in enumerate(pages):
         story.append(Paragraph(f"Page {page.page_number}", page_title_style))
 
         image_bytes = await download_file(page.image_key)

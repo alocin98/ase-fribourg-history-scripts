@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
-import { listDocuments, listSharedDocuments, type StoredDocument } from '../../api/documents'
+import { listDocumentCollections, type StoredDocument } from '../../api/documents'
 import { useAuth } from '../../auth/AuthProvider'
 import Brand from '../../components/Brand'
+import HeaderMenu, { MenuButton, MenuLanguage, MenuLink } from '../../components/HeaderMenu'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
 import TranscriptionSearch from './TranscriptionSearch'
 
@@ -31,6 +32,8 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0)
   const [isLeaving, setIsLeaving] = useState(false)
   const logoutFailed = Boolean((location.state as ShellLocationState | null)?.logoutFailed)
+  // La recherche porte sur les transcriptions d'un document : elle n'apparaît que sur la page d'un document.
+  const { documentId } = useParams<{ documentId: string }>()
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1)
@@ -41,14 +44,17 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) return
     let cancelled = false
-    Promise.all([
-      listDocuments().catch(() => [] as StoredDocument[]),
-      listSharedDocuments().catch(() => [] as StoredDocument[]),
-    ]).then(([ownedItems, sharedItems]) => {
-      if (cancelled) return
-      setOwned(ownedItems)
-      setShared(sharedItems)
-    })
+    listDocumentCollections()
+      .then(({ owned: ownedItems, shared: sharedItems }) => {
+        if (cancelled) return
+        setOwned(ownedItems)
+        setShared(sharedItems)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setOwned([])
+        setShared([])
+      })
     return () => {
       cancelled = true
     }
@@ -71,27 +77,31 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
 
   return (
     <DocumentsContext.Provider value={{ owned, shared }}>
-      <div className="flex h-dvh flex-col overflow-hidden bg-[#f5f6fa] font-sans text-[#172033]">
-        <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#e6e8f2] bg-white px-5 py-3 max-[640px]:px-3">
+      <div className="flex h-dvh flex-col overflow-hidden bg-[#f4ede0] font-sans text-[#2a1d10]">
+        <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#e8dcc8] bg-[#fffdf8] px-5 py-3 max-[640px]:px-3">
           <Brand />
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 justify-center px-4 min-[720px]:flex">
-            <div className="pointer-events-auto w-full max-w-[17.25rem]">
-              <TranscriptionSearch />
-            </div>
-          </div>
-          <div className="w-full min-w-0 min-[720px]:hidden">
-            <TranscriptionSearch />
-          </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+          {documentId && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 z-50 justify-center px-4 lg:flex">
+                <div className="pointer-events-auto w-full max-w-[17.25rem]">
+                  <TranscriptionSearch documentId={documentId} />
+                </div>
+              </div>
+              <div className="order-last w-full min-w-0 lg:hidden">
+                <TranscriptionSearch documentId={documentId} />
+              </div>
+            </>
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 max-sm:hidden">
             <nav className="flex items-center" aria-label={t('nav.main')}>
               <NavLink
                 to="/app/documents"
                 end
                 className={({ isActive }) =>
-                  `px-2 py-1.5 font-sans text-[0.88rem] font-semibold underline decoration-[#c7d2fe] underline-offset-[4px] ${
+                  `px-2 py-1.5 font-sans text-[0.88rem] font-semibold underline decoration-[#dcc49c] underline-offset-[4px] ${
                     isActive
-                      ? 'text-[#312e81] decoration-[#4338a8]'
-                      : 'text-[#3d4663] hover:text-[#312e81] hover:decoration-[#4338a8]'
+                      ? 'text-[#5e3b18] decoration-[#7a4d22]'
+                      : 'text-[#4a3b2a] hover:text-[#5e3b18] hover:decoration-[#7a4d22]'
                   }`
                 }
               >
@@ -101,17 +111,24 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
             <LanguageSwitcher compact />
             <button
               type="button"
-              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#d9ddf5] bg-white px-2.5 font-sans text-[0.72rem] font-bold text-[#4338a8] hover:bg-[#4f46e5] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-2.5 font-sans text-[0.72rem] font-bold text-[#7a4d22] hover:bg-[#8a5a2b] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
               onClick={handleLogout}
               disabled={isLeaving}
             >
               {t('nav.signOut')}
             </button>
           </div>
+          <HeaderMenu className="ml-auto sm:hidden">
+            <MenuLink to="/app/documents">{t('documents.nav')}</MenuLink>
+            <MenuButton onClick={handleLogout} disabled={isLeaving}>
+              {t('nav.signOut')}
+            </MenuButton>
+            <MenuLanguage />
+          </HeaderMenu>
         </header>
         {logoutFailed && (
           <p
-            className="m-0 bg-white px-5 pb-2 text-right text-[0.85rem] text-[#dc2626]"
+            className="m-0 bg-[#fffdf8] px-5 pb-2 text-right text-[0.85rem] text-[#dc2626]"
             role="alert"
           >
             {t('errors.server')}

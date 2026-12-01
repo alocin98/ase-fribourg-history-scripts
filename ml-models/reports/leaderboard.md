@@ -4,14 +4,15 @@ Headline numbers of every report and of the baselines, best first. Updated with 
 
 ## Transcription, `quick` set (normalized, lower is better)
 
-| model                                          | date       | CER % | WER % | s / page | pages | seen in training |
-| ---------------------------------------------- | ---------- | ----- | ----- | -------- | ----- | ---------------- |
-| [PP-OCRv6 medium](2026-11-23_ppocrv6_quick.md) | 2026-11-23 | 15.8  | 38.8  | 6.4      | 30    | 14               |
-| CHURRO 3B (baseline)                           | 2026-11-23 | 16.2  | 35.6  | 59.7     | 30    | 6                |
-| [MEDUSA 0.2 9B](2026-11-23_medusa-9b_quick.md) | 2026-11-23 | 29.5  | 55.9  | 63.1     | 30    | 3                |
-| Qwen3.5-9B (baseline)                          | 2026-11-23 | 35.2  | 57.8  | 39.7     | 30    | not checked      |
-| [McCATMuS](2026-11-23_mccatmus_quick.md)       | 2026-11-23 | 40.8  | 81.0  | 7.0      | 30    | 5                |
-| [TrOCR](2026-11-23_trocr_quick.md)             | 2026-11-23 | 67.8  | 96.7  | 11.9     | 30    | not checked      |
+| model                                                        | date       | CER % | WER % | s / page | pages | seen in training |
+| ------------------------------------------------------------ | ---------- | ----- | ----- | -------- | ----- | ---------------- |
+| [PP-OCRv6 medium](2026-11-23_ppocrv6_quick.md)               | 2026-11-23 | 15.8  | 38.8  | 6.4      | 30    | 14               |
+| CHURRO 3B (baseline)                                         | 2026-11-23 | 16.2  | 35.6  | 59.7     | 30    | 6                |
+| [PP-OCRv6 medium fine-tuned](2026-11-29_ppocrv6-ft_quick.md) | 2026-11-29 | 17.3  | 42.1  | 18.5     | 30    | 14               |
+| [MEDUSA 0.2 9B](2026-11-23_medusa-9b_quick.md)               | 2026-11-23 | 29.5  | 55.9  | 63.1     | 30    | 3                |
+| Qwen3.5-9B (baseline)                                        | 2026-11-23 | 35.2  | 57.8  | 39.7     | 30    | not checked      |
+| [McCATMuS](2026-11-23_mccatmus_quick.md)                     | 2026-11-23 | 40.8  | 81.0  | 7.0      | 30    | 5                |
+| [TrOCR](2026-11-23_trocr_quick.md)                           | 2026-11-23 | 67.8  | 96.7  | 11.9     | 30    | not checked      |
 
 ## Language detection (higher is better)
 

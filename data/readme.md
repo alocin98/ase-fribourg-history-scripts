@@ -68,9 +68,22 @@ only when Transkribus marks them as corrected (`GT`, `FINAL` or `DONE`), they ha
 
 ## Test sample
 
-`test_sample.zip` (~32 MB) holds 15 pages drawn at random (fixed seed) from the **test** split,
-at least 2 per group, for quickly trying out the backend and frontend without downloading the
-full dataset. It has the same layout as the full download:
+`quick_testset.zip` (~42 MB) holds the 30 pages of the benchmark's `quick` set
+(`ml-models/benchmark/subsets/quick.txt`, 5 per group), for quickly trying out the backend and
+frontend without downloading the full dataset. It contains **images only**, in
+`quick_testset/<group>/`, so it can be imported as-is in the webapp (the upload rejects ZIPs
+containing non-image files); the ground truth stays in `manuscripts/test/`. To keep it small,
+PNGs were converted to JPEG (quality 85) and pages longer than 4000 px were scaled down to
+4000 px (unless that made the file larger).
 
-The `valais_*` pages are CC-BY-NC 4.0 (non-commercial); the rest are CC-BY 4.0 or public domain.
-Sources and licences are in the `source` column of `metadata.csv` and in `manuscripts/README.md`.
+`unseen_testset.zip` (~20 MB) holds the 16 pages of `quick_testset.zip` that PP-OCRv6 medium (the
+webapp's transcription model since PR #119) was **not trained on** (`ml-models/benchmark/bench/overlap.py`):
+the 10 German pages (`grand_tour`, `lassberg`), published after the model was trained, and 6
+French pages (`chateau_chavigny`, `cremma_mss17`, `cremma_mss18`, `cremma_mss19`,
+`lectaurep_mariages`) whose sources are not in its training data. Use it to see how the webapp
+does on pages new to its model. Same layout and images as `quick_testset.zip`, in
+`unseen_testset/<group>/`.
+
+The `grand_tour` pages are CC-BY-SA 4.0, the `lassberg` pages CC-BY 4.0; the rest are CC-BY 4.0
+or public domain. Sources and licences are in the `source` column of `metadata.csv` and
+`metadata_added.csv`, and in `manuscripts/README.md`.

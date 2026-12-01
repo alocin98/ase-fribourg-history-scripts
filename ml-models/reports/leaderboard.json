@@ -55,5 +55,17 @@
     "date": "2026-11-23",
     "seen_pages": 3,
     "cer_unseen": 0.36424045742543654
+  },
+  "2026-11-29_ppocrv6-ft_quick.md": {
+    "task": "htr",
+    "label": "PP-OCRv6 medium fine-tuned",
+    "set": "quick",
+    "pages": 30,
+    "cer": 0.17298361915741942,
+    "wer": 0.4212384573601304,
+    "seconds_per_page": 18.489329826210938,
+    "date": "2026-11-29",
+    "seen_pages": 14,
+    "cer_unseen": 0.22029532967032966
   }
 }

@@ -11,16 +11,20 @@ import {
   isDocumentOwner,
   listPages,
   pageImageInfoUrl,
+  pageThumbnailUrl,
   pageImageUrl,
   uploadDocument,
   type DocumentPage,
   type StoredDocument,
 } from '../../api/documents'
 import {
+  getEntitySummary,
   getPageTranscription,
   transcribeDocument,
   transcribePage,
+  type EntitySummary,
   type PageTranscription,
+  type RecognizedEntity,
   type TranscriptionLine as TranscriptionLineData,
 } from '../../api/transcription'
 import DocumentActions from './DocumentActions'
@@ -32,6 +36,7 @@ import PageImage from './PageImage'
 import PageRating from './PageRating'
 import TranscriptionLine from './TranscriptionLine'
 import DocumentRating from './DocumentRating'
+import EntitiesToggle from './EntitiesToggle'
 import {
   confidencePercent,
   levelColors,
@@ -39,21 +44,36 @@ import {
   pageRating,
   type Rating,
 } from './transcriptionLines'
+import { entitiesByLine } from './entities'
 
 // Délai minimal entre deux relectures des pages pendant la transcription du document.
 const REFRESH_INTERVAL_MS = 3000
+// Relecture des pages pendant la transcription du document, pour la barre de progression.
+const PROGRESS_REFRESH_MS = 4000
 
-// Une page reste à transcrire sans transcription, ou avec une ancienne (texte seul).
+const SHOW_ENTITIES_KEY = 'ase_show_entities'
+
+// Une page reste à transcrire sans transcription, avec une ancienne (texte seul),
+// ou tant que ses entités n'ont pas été trouvées.
 function needsWork(transcription: PageTranscription | null | undefined): boolean {
-  return transcription === null || (transcription !== undefined && !transcription.complete)
+  if (transcription === undefined) return false
+  return transcription === null || !transcription.complete || transcription.entities === null
 }
 
 const panelClass =
-  'flex min-h-0 flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-[0_10px_28px_rgba(23,28,51,0.06)]'
+  'flex min-h-0 flex-col overflow-hidden rounded-[1.25rem] bg-[#fffdf8] shadow-[0_10px_28px_rgba(42,29,16,0.06)]'
+
+type EntityInfoState = {
+  pageId: string
+  entity: RecognizedEntity
+  loading: boolean
+  failed: boolean
+  result: EntitySummary | null
+}
 
 // Trois colonnes : noms des images, image choisie, transcription.
 export default function DocumentOverviewPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { documentId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -75,6 +95,12 @@ export default function DocumentOverviewPage() {
   const [isShareOpen, setIsShareOpen] = useState(false)
   // undefined : pas encore lue, null : aucune transcription, objet : transcription enregistrée.
   const [texts, setTexts] = useState<Record<string, PageTranscription | null>>({})
+  const [showEntities, setShowEntities] = useState(
+    () => localStorage.getItem(SHOW_ENTITIES_KEY) === 'true',
+  )
+  const [entityInfo, setEntityInfo] = useState<EntityInfoState | null>(null)
+  const entityInfoCache = useRef(new Map<string, EntitySummary>())
+  const entityInfoAbort = useRef<AbortController | null>(null)
   // Ligne survolée (et d'où vient le survol) ou ouverte dans la fenêtre, pour une page donnée.
   const [hover, setHover] = useState<{
     pageId: string
@@ -99,6 +125,9 @@ export default function DocumentOverviewPage() {
     setPages([])
     setSelectedId(null)
     setTexts({})
+    setEntityInfo(null)
+    entityInfoCache.current.clear()
+    entityInfoAbort.current?.abort()
     setDocumentJob(null)
     setDocumentJobFailed(false)
     documentAbort.current?.abort()
@@ -131,6 +160,7 @@ export default function DocumentOverviewPage() {
       cancelled = true
       pollAbort.current?.abort()
       documentAbort.current?.abort()
+      entityInfoAbort.current?.abort()
     }
   }, [documentId])
 
@@ -187,6 +217,33 @@ export default function DocumentOverviewPage() {
     }
   }, [documentId, pages])
 
+  function inspectEntity(entity: RecognizedEntity) {
+    if (entity.label === 'date' || !selectedId) return
+    const pageId = selectedId
+    const language = i18n.resolvedLanguage?.startsWith('fr') ? 'fr' : 'en'
+    const cacheKey = `${language}:${entity.label}:${entity.text.trim().toLocaleLowerCase()}`
+    const cached = entityInfoCache.current.get(cacheKey)
+    entityInfoAbort.current?.abort()
+    if (cached) {
+      setEntityInfo({ pageId, entity, loading: false, failed: false, result: cached })
+      return
+    }
+
+    const controller = new AbortController()
+    entityInfoAbort.current = controller
+    setEntityInfo({ pageId, entity, loading: true, failed: false, result: null })
+    void getEntitySummary(entity, language, controller.signal)
+      .then((result) => {
+        entityInfoCache.current.set(cacheKey, result)
+        setEntityInfo({ pageId, entity, loading: false, failed: false, result })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setEntityInfo({ pageId, entity, loading: false, failed: true, result: null })
+        }
+      })
+  }
+
   // line-clamp masque la hauteur réelle : on mesure une copie sans limite.
   useLayoutEffect(() => {
     const node = descriptionRef.current
@@ -236,8 +293,9 @@ export default function DocumentOverviewPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!file || !file.name.toLowerCase().endsWith('.zip')) {
-      setFormError(t('errors.zipOnly'))
+    const extension = file?.name.toLowerCase().split('.').pop()
+    if (!file || (extension !== 'zip' && extension !== 'pdf')) {
+      setFormError(t('errors.uploadFileOnly'))
       return
     }
     setIsSaving(true)
@@ -250,7 +308,7 @@ export default function DocumentOverviewPage() {
       closeDialog()
     } catch (error) {
       const invalid = error instanceof ApiError && (error.status === 400 || error.status === 413)
-      setFormError(t(invalid ? 'errors.invalidZip' : 'errors.server'))
+      setFormError(t(invalid ? 'errors.invalidUpload' : 'errors.server'))
       setIsSaving(false)
     }
   }
@@ -321,6 +379,33 @@ export default function DocumentOverviewPage() {
     if (documentAbort.current === controller) setDocumentJob(null)
   }
 
+  // Pendant la transcription du document, relit régulièrement les pages pas encore finies
+  // pour que la barre de progression avance en direct (le job n'est sondé que toutes les 30 s).
+  const textsRef = useRef(texts)
+  const refreshPagesRef = useRef(refreshPages)
+  useEffect(() => {
+    textsRef.current = texts
+    refreshPagesRef.current = refreshPages
+  })
+  useEffect(() => {
+    if (!documentJob) return
+    const controller = new AbortController()
+    let running = false
+    const timer = window.setInterval(() => {
+      if (running) return
+      const pending = documentJob.pageIds.filter((pageId) => needsWork(textsRef.current[pageId]))
+      if (pending.length === 0) return
+      running = true
+      void refreshPagesRef.current(pending, controller.signal).finally(() => {
+        running = false
+      })
+    }, PROGRESS_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller.abort()
+    }
+  }, [documentJob])
+
   const shownText = selectedId ? texts[selectedId] : undefined
   // Sans image, selectedId et pendingId valent tous deux null : ne pas les comparer.
   const isPending = selectedId !== null && pendingId === selectedId
@@ -328,6 +413,10 @@ export default function DocumentOverviewPage() {
   const failed = selectedId !== null && failedId === selectedId && !shownText
   const imageSize = shownText ? shownText.imageSize : null
   const lines = shownText ? linesOf(shownText) : []
+  const lineEntities =
+    showEntities && shownText?.entities
+      ? entitiesByLine(shownText.text, lines, shownText.entities)
+      : {}
   const hovered = hover !== null && hover.pageId === selectedId ? hover : null
   const openedIndex = opened !== null && opened.pageId === selectedId ? opened.index : null
   const focused = focus !== null && focus.pageId === selectedId ? focus : null
@@ -361,6 +450,8 @@ export default function DocumentOverviewPage() {
     if (line.bbox !== null) hasBoxes = true
   }
 
+  // Pendant la transcription, le bouton garde son libellé avec le nombre de pages lancées.
+  const buttonCount = documentJob ? documentJob.pageIds.length : remainingIds.length
   // Avancement de la transcription du document : pages déjà terminées.
   let doneCount = 0
   if (documentJob) {
@@ -396,17 +487,17 @@ export default function DocumentOverviewPage() {
 
   return (
     <DocumentsFrame>
-      <main className="flex h-full min-h-0 flex-col overflow-hidden px-5 py-6 sm:px-8 lg:px-10">
+      <main className="flex h-full min-h-0 flex-col overflow-hidden px-5 py-6 max-[899px]:overflow-y-auto sm:px-8 lg:px-10">
         {document === undefined ? (
-          <p className="m-0 font-sans text-[1rem] text-[#5d657c]">{t('common.loading')}</p>
+          <p className="m-0 font-sans text-[1rem] text-[#6b5a45]">{t('common.loading')}</p>
         ) : document === null ? (
-          <p className="m-0 font-sans text-[1rem] text-[#5d657c]">{t('documents.missing')}</p>
+          <p className="m-0 font-sans text-[1rem] text-[#6b5a45]">{t('documents.missing')}</p>
         ) : (
           <>
             <div className="flex w-full min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <h1 className="m-0 min-w-0 font-sans text-[clamp(1.45rem,3vw,1.85rem)] leading-tight font-bold tracking-[-0.03em] break-words text-[#171c33]">
+                  <h1 className="m-0 min-w-0 font-serif text-[clamp(1.45rem,3vw,1.85rem)] leading-tight font-semibold break-words text-[#2a1d10]">
                     {document.name}
                   </h1>
                   {documentRating && (
@@ -421,14 +512,14 @@ export default function DocumentOverviewPage() {
                   <div className="relative mt-2 min-w-0">
                     <p
                       ref={descriptionRef}
-                      className={`mb-0 max-w-full font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#5d657c] ${descriptionOpen ? '' : 'line-clamp-2'} ${!descriptionOpen && descriptionOverflows ? 'pr-7' : ''}`}
+                      className={`mb-0 max-w-full font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#6b5a45] ${descriptionOpen ? '' : 'line-clamp-2'} ${!descriptionOpen && descriptionOverflows ? 'pr-7' : ''}`}
                     >
                       {document.description}
                     </p>
                     {descriptionOverflows && (
                       <button
                         type="button"
-                        className={`grid size-6 cursor-pointer place-items-center rounded-full bg-[#f5f6fa] text-[#171c33] ${descriptionOpen ? 'mt-1' : 'absolute right-0 bottom-0'}`}
+                        className={`grid size-6 cursor-pointer place-items-center rounded-full bg-[#f4ede0] text-[#2a1d10] ${descriptionOpen ? 'mt-1' : 'absolute right-0 bottom-0'}`}
                         aria-expanded={descriptionOpen}
                         aria-label={t(
                           descriptionOpen
@@ -456,7 +547,7 @@ export default function DocumentOverviewPage() {
                   </div>
                 )}
               </div>
-              <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto sm:justify-end">
+              <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 max-sm:gap-1 sm:w-auto sm:justify-end">
                 <DocumentActions
                   id={documentId}
                   showView={false}
@@ -472,7 +563,7 @@ export default function DocumentOverviewPage() {
                   <div className="group relative shrink-0">
                     <button
                       type="button"
-                      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e6e8f2] bg-white text-[#4338a8] hover:border-[#c9cdf8]"
+                      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e8dcc8] bg-[#fffdf8] text-[#7a4d22] hover:border-[#d9c19a]"
                       onClick={() => setIsShareOpen(true)}
                       aria-label={t('documents.share.action')}
                     >
@@ -495,7 +586,7 @@ export default function DocumentOverviewPage() {
                     </button>
                     <span
                       role="tooltip"
-                      className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 -translate-x-1/2 rounded-md bg-[#171c33] px-2 py-1 font-sans text-[0.7rem] font-semibold whitespace-nowrap text-white opacity-0 shadow-[0_4px_12px_rgba(23,28,51,0.2)] transition-opacity duration-75 group-hover:opacity-100 group-focus-within:opacity-100"
+                      className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 -translate-x-1/2 rounded-md bg-[#2a1d10] px-2 py-1 font-sans text-[0.7rem] font-semibold whitespace-nowrap text-white opacity-0 shadow-[0_4px_12px_rgba(42,29,16,0.2)] transition-opacity duration-75 group-hover:opacity-100 group-focus-within:opacity-100"
                     >
                       {t('documents.share.action')}
                     </span>
@@ -504,7 +595,7 @@ export default function DocumentOverviewPage() {
                 <div className="group relative shrink-0">
                   <button
                     type="button"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e6e8f2] bg-white text-[#4338a8] hover:border-[#c9cdf8] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e8dcc8] bg-[#fffdf8] text-[#7a4d22] hover:border-[#d9c19a] disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={() => {
                       void exportPdf()
                     }}
@@ -516,7 +607,7 @@ export default function DocumentOverviewPage() {
                   >
                     {isExporting ? (
                       <span
-                        className="size-3.5 animate-spin rounded-full border-2 border-[#4338a8]/40 border-t-[#4338a8]"
+                        className="size-3.5 animate-spin rounded-full border-2 border-[#7a4d22]/40 border-t-[#7a4d22]"
                         aria-hidden="true"
                       />
                     ) : (
@@ -538,7 +629,7 @@ export default function DocumentOverviewPage() {
                   </button>
                   <span
                     role="tooltip"
-                    className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 -translate-x-1/2 rounded-md bg-[#171c33] px-2 py-1 font-sans text-[0.7rem] font-semibold whitespace-nowrap text-white opacity-0 shadow-[0_4px_12px_rgba(23,28,51,0.2)] transition-opacity duration-75 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 -translate-x-1/2 rounded-md bg-[#2a1d10] px-2 py-1 font-sans text-[0.7rem] font-semibold whitespace-nowrap text-white opacity-0 shadow-[0_4px_12px_rgba(42,29,16,0.2)] transition-opacity duration-75 group-hover:opacity-100 group-focus-within:opacity-100"
                   >
                     {isExporting ? t('documents.exportingPdf') : t('documents.exportPdf')}
                   </span>
@@ -546,30 +637,24 @@ export default function DocumentOverviewPage() {
                 {canEdit && (remainingIds.length > 0 || documentJob) && (
                   <button
                     type="button"
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563eb] to-[#7c3aed] px-3 font-sans text-[0.75rem] font-bold whitespace-nowrap text-white disabled:cursor-not-allowed disabled:opacity-70"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-3 max-sm:px-2.5 font-sans text-[0.75rem] font-bold whitespace-nowrap text-white disabled:cursor-not-allowed disabled:opacity-70"
                     disabled={documentJob !== null || pendingId !== null}
                     onClick={() => {
                       void transcribeRemaining()
                     }}
                   >
-                    {documentJob && (
-                      <span
-                        className="size-3 shrink-0 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {documentJob
-                      ? t('documents.transcribingProgress', {
-                          done: doneCount,
-                          total: documentJob.pageIds.length,
-                        })
-                      : t('documents.transcribeRemaining', { count: remainingIds.length })}
+                    <span className="max-sm:hidden">
+                      {t('documents.transcribeRemaining', { count: buttonCount })}
+                    </span>
+                    <span className="sm:hidden">
+                      {t('documents.transcribeRemainingShort', { count: buttonCount })}
+                    </span>
                   </button>
                 )}
                 {canEdit && (
                   <button
                     type="button"
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#d9ddf5] bg-white px-3 font-sans text-[0.75rem] font-bold whitespace-nowrap text-[#4338a8] hover:bg-[#4f46e5] hover:text-white"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-3 max-sm:px-2.5 font-sans text-[0.75rem] font-bold whitespace-nowrap text-[#7a4d22] hover:bg-[#8a5a2b] hover:text-white"
                     onClick={() => setIsOpen(true)}
                   >
                     {t('documents.upload')}
@@ -577,6 +662,45 @@ export default function DocumentOverviewPage() {
                 )}
               </div>
             </div>
+            {documentJob && (
+              <div
+                className="mx-auto mt-3 flex w-full max-w-sm items-center gap-2.5 rounded-full border border-[#e8dcc8] bg-[#fffdf8] px-4 py-1.5 shadow-[0_4px_12px_rgba(42,29,16,0.05)]"
+                aria-live="polite"
+              >
+                <span
+                  className="size-3 shrink-0 animate-spin rounded-full border-2 border-[#8a5a2b]/25 border-t-[#8a5a2b]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3 font-sans">
+                    <span className="truncate text-[0.75rem] font-semibold text-[#2a1d10]">
+                      {t('documents.progress.label')}
+                    </span>
+                    <span className="shrink-0 text-[0.7rem] text-[#6b5a45] tabular-nums">
+                      {t('documents.progress.count', {
+                        done: doneCount,
+                        total: documentJob.pageIds.length,
+                      })}
+                    </span>
+                  </div>
+                  <div
+                    className="mt-1 h-1 overflow-hidden rounded-full bg-[#f1e9da]"
+                    role="progressbar"
+                    aria-label={t('documents.progress.label')}
+                    aria-valuemin={0}
+                    aria-valuemax={documentJob.pageIds.length}
+                    aria-valuenow={doneCount}
+                  >
+                    <div
+                      className="h-full min-w-1 rounded-full bg-gradient-to-r from-[#b98a52] to-[#8a5a2b] transition-[width] duration-700 ease-out"
+                      style={{
+                        width: `${documentJob.pageIds.length ? (doneCount / documentJob.pageIds.length) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
             {documentJobFailed && (
               <p className="mt-4 mb-0 text-[0.9rem] text-[#dc2626]" role="alert">
                 {t('errors.documentTranscriptionFailed')}
@@ -592,13 +716,13 @@ export default function DocumentOverviewPage() {
                 {t('errors.deleteFailed')}
               </p>
             )}
-            <div className="mt-6 grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 overflow-hidden min-[900px]:grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,1.45fr)]">
-              <section className={`${panelClass} p-3`}>
-                <h2 className="m-0 shrink-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#71717a] uppercase">
+            <div className="mt-6 grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 overflow-hidden max-[899px]:flex-none max-[899px]:overflow-visible min-[900px]:grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,1.45fr)]">
+              <section className={`${panelClass} p-3 max-[899px]:max-h-60`}>
+                <h2 className="m-0 shrink-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#6b5a45] uppercase">
                   {t('documents.images')}
                 </h2>
                 {pages.length === 0 ? (
-                  <p className="mt-3 mb-0 font-sans text-[0.8rem] leading-5 text-[#71717a]">
+                  <p className="mt-3 mb-0 font-sans text-[0.8rem] leading-5 text-[#6b5a45]">
                     {t('documents.noImages')}
                   </p>
                 ) : (
@@ -611,26 +735,38 @@ export default function DocumentOverviewPage() {
                         <li key={page.id}>
                           <button
                             type="button"
-                            className={`flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-left font-sans text-[0.8rem] ${selected ? 'bg-[#f4f4f5] font-semibold text-[#18181b] shadow-[inset_0_0_0_1px_#e4e4e7]' : 'text-[#3f3f46] hover:bg-[#fafafa]'}`}
+                            className={`flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-left font-sans text-[0.8rem] ${selected ? 'bg-[#f1e9da] font-semibold text-[#2a1d10] shadow-[inset_0_0_0_1px_#e8dcc8]' : 'text-[#4a3b2a] hover:bg-[#faf5ec]'}`}
                             aria-pressed={selected}
                             onClick={() => {
                               setSelectedId(page.id)
                               setFocus(null)
                             }}
                           >
-                            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white font-sans text-[0.7rem] font-semibold text-[#3f3f46] shadow-[0_1px_2px_rgba(23,28,51,0.08)]">
-                              {page.page_number}
+                            <span className="relative h-13 w-10 shrink-0 overflow-hidden rounded-md bg-[#efe6d6] shadow-[0_1px_2px_rgba(42,29,16,0.12)]">
+                              <img
+                                src={pageThumbnailUrl(page.id)}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="size-full object-cover"
+                                onError={(event) => {
+                                  event.currentTarget.style.visibility = 'hidden'
+                                }}
+                              />
+                              <span className="absolute bottom-0.5 left-0.5 grid min-w-4 place-items-center rounded-full bg-[#fffdf8]/95 px-1 font-sans text-[0.6rem] leading-4 font-semibold text-[#4a3b2a]">
+                                {page.page_number}
+                              </span>
                             </span>
                             <span className="flex min-w-0 flex-col">
                               {label}
                               {rating !== undefined && (
-                                <span className="inline-flex items-center gap-1.5 text-[0.7rem] font-normal text-[#71717a]">
+                                <span className="inline-flex items-center gap-1.5 text-[0.7rem] font-normal text-[#6b5a45]">
                                   <span
                                     className="size-2 shrink-0 rounded-full"
                                     style={{
                                       backgroundColor: rating
                                         ? levelColors[rating.level].stroke
-                                        : '#d4d4d8',
+                                        : '#dccdb3',
                                     }}
                                     aria-hidden="true"
                                   />
@@ -649,9 +785,11 @@ export default function DocumentOverviewPage() {
                   </ol>
                 )}
               </section>
-              <section className={`${panelClass} p-3`}>
+              <section
+                className={`${panelClass} p-3 max-[899px]:h-[65dvh] max-[899px]:min-h-[22rem]`}
+              >
                 {shownText && lines.length > 0 && <PageRating lines={lines} />}
-                <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-white">
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-[#fffdf8]">
                   {selectedId && (
                     <PageImage
                       key={selectedId}
@@ -674,7 +812,7 @@ export default function DocumentOverviewPage() {
                   <div className="mt-3 flex shrink-0 justify-center">
                     <button
                       type="button"
-                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-[#2563eb] to-[#7c3aed] px-4 font-sans text-[0.8rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-4 font-sans text-[0.8rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
                       onClick={() => {
                         void transcribe()
                       }}
@@ -691,22 +829,85 @@ export default function DocumentOverviewPage() {
                   </div>
                 )}
               </section>
-              <section className={`${panelClass} p-5`}>
-                <h2 className="m-0 shrink-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#71717a] uppercase">
-                  {t('documents.transcription')}
-                </h2>
+              <section className={`${panelClass} relative p-5 max-[899px]:min-h-[20rem]`}>
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <h2 className="m-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#6b5a45] uppercase">
+                    {t('documents.transcription')}
+                  </h2>
+                  {shownText?.entities && shownText.text !== '' && (
+                    <EntitiesToggle
+                      checked={showEntities}
+                      onChange={(next) => {
+                        setShowEntities(next)
+                        localStorage.setItem(SHOW_ENTITIES_KEY, String(next))
+                      }}
+                    />
+                  )}
+                </div>
+                {entityInfo && entityInfo.pageId === selectedId && (
+                  <aside className="absolute right-5 bottom-5 left-5 z-30 max-h-[45%] overflow-y-auto rounded-xl border border-[#e8dcc8] bg-[#fcf8f0] p-3 text-sm text-[#4a3b2a] shadow-[0_14px_35px_rgba(42,29,16,0.2)]">
+                    <button
+                      type="button"
+                      className="absolute top-2 right-2 cursor-pointer rounded-md px-2 py-0.5 text-[#6b5a45] hover:bg-[#efe6d6]"
+                      aria-label={t('documents.entities.closeSummary')}
+                      onClick={() => setEntityInfo(null)}
+                    >
+                      ×
+                    </button>
+                    <p className="m-0 pr-7 text-xs font-semibold tracking-wide text-[#6b5a45] uppercase">
+                      {t(`documents.entities.${entityInfo.entity.label}`)} · Wikipedia
+                    </p>
+                    {entityInfo.loading ? (
+                      <p className="mt-2 mb-0">{t('documents.entities.summaryLoading')}</p>
+                    ) : entityInfo.failed ? (
+                      <p className="mt-2 mb-0 text-[#b91c1c]">
+                        {t('documents.entities.summaryFailed')}
+                      </p>
+                    ) : !entityInfo.result?.found ? (
+                      <p className="mt-2 mb-0">{t('documents.entities.summaryMissing')}</p>
+                    ) : (
+                      <div className="mt-2 flex gap-3">
+                        {entityInfo.result.thumbnail_url && (
+                          <img
+                            className="size-16 shrink-0 rounded-lg object-cover"
+                            src={entityInfo.result.thumbnail_url}
+                            alt=""
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <h3 className="m-0 pr-5 text-sm font-bold text-[#33251a]">
+                            {entityInfo.result.title ?? entityInfo.entity.text}
+                          </h3>
+                          {entityInfo.result.summary && (
+                            <p className="mt-1 mb-0 leading-5">{entityInfo.result.summary}</p>
+                          )}
+                          {entityInfo.result.url && (
+                            <a
+                              className="mt-2 inline-block font-semibold text-[#8a5a2b] hover:underline"
+                              href={entityInfo.result.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {t('documents.entities.readWikipedia')}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </aside>
+                )}
                 {hasBoxes && (
                   <div className="mt-3">
                     <LineSource src={imageSrc} size={imageSize} line={activeLine} />
                   </div>
                 )}
-                <div className="mt-4 min-h-0 flex-1 overflow-y-auto font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#27272a]">
+                <div className="mt-4 min-h-0 flex-1 overflow-y-auto font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#33251a]">
                   {failed ? (
-                    <p className="m-0 text-[#71717a]" role="alert">
+                    <p className="m-0 text-[#6b5a45]" role="alert">
                       {t('errors.transcriptionFailed')}
                     </p>
                   ) : waiting ? (
-                    <p className="m-0 text-[#71717a]">{t('documents.transcribing')}</p>
+                    <p className="m-0 text-[#6b5a45]">{t('documents.transcribing')}</p>
                   ) : shownText && shownText.text !== '' ? (
                     <ol className="m-0 grid list-none gap-0.5 p-0">
                       {lines.map((line) => (
@@ -720,13 +921,15 @@ export default function DocumentOverviewPage() {
                           }
                           onHover={(index) => hoverLine('text', index)}
                           onOpen={openLine}
+                          onEntityInspect={inspectEntity}
+                          entities={lineEntities[line.index] ?? []}
                         />
                       ))}
                     </ol>
                   ) : shownText === undefined && selectedId ? (
-                    <p className="m-0 text-[#71717a]">{t('common.loading')}</p>
+                    <p className="m-0 text-[#6b5a45]">{t('common.loading')}</p>
                   ) : (
-                    <p className="m-0 text-[#a1a1aa]">{t('documents.transcriptionEmpty')}</p>
+                    <p className="m-0 text-[#a8957b]">{t('documents.transcriptionEmpty')}</p>
                   )}
                 </div>
               </section>
@@ -748,30 +951,30 @@ export default function DocumentOverviewPage() {
 
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 grid place-items-center bg-[rgba(23,28,51,0.35)] p-4"
+          className="fixed inset-0 z-40 grid place-items-center bg-[rgba(42,29,16,0.35)] p-4"
           onMouseDown={closeDialog}
         >
           <form
-            className="w-[min(440px,100%)] rounded-2xl bg-white p-5 shadow-[0_24px_50px_rgba(23,28,51,0.16)] sm:p-6"
+            className="w-[min(440px,100%)] rounded-2xl bg-[#fffdf8] p-5 shadow-[0_24px_50px_rgba(42,29,16,0.16)] sm:p-6"
             onMouseDown={(event) => event.stopPropagation()}
             onSubmit={handleSubmit}
           >
-            <h2 className="m-0 font-sans text-[1.15rem] font-bold text-[#171c33]">
+            <h2 className="m-0 font-serif text-[1.15rem] font-semibold text-[#2a1d10]">
               {t('documents.upload')}
             </h2>
-            <p className="mt-1 mb-0 font-sans text-[0.9rem] leading-6 text-[#5d657c]">
+            <p className="mt-1 mb-0 font-sans text-[0.9rem] leading-6 text-[#6b5a45]">
               {t('documents.dropHint')}
             </p>
             <input
               ref={fileInput}
               className="sr-only"
               type="file"
-              accept=".zip,application/zip"
+              accept=".zip,.pdf,application/zip,application/pdf"
               onChange={(event) => takeFile(event.target.files?.[0] ?? null)}
             />
             <button
               type="button"
-              className={`mt-5 flex min-h-40 w-full cursor-pointer items-center justify-center rounded-2xl border border-dashed px-4 text-center font-sans text-[0.95rem] break-all ${isOver ? 'border-[#514fec] bg-[#f5f6ff] text-[#312e81]' : 'border-[#d4d8e6] bg-[#fafafe] text-[#5d657c]'}`}
+              className={`mt-5 flex min-h-40 w-full cursor-pointer items-center justify-center rounded-2xl border border-dashed px-4 text-center font-sans text-[0.95rem] break-all ${isOver ? 'border-[#8a5a2b] bg-[#f8f0e0] text-[#5e3b18]' : 'border-[#dccdb3] bg-[#fcf8f0] text-[#6b5a45]'}`}
               onClick={() => fileInput.current?.click()}
               onDragOver={(event) => {
                 event.preventDefault()
@@ -790,7 +993,7 @@ export default function DocumentOverviewPage() {
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-[#d9ddf5] bg-white px-4 font-sans text-[0.9rem] font-bold text-[#4338a8]"
+                className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-4 font-sans text-[0.9rem] font-bold text-[#7a4d22]"
                 onClick={closeDialog}
                 disabled={isSaving}
               >
@@ -798,7 +1001,7 @@ export default function DocumentOverviewPage() {
               </button>
               <button
                 type="submit"
-                className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-gradient-to-r from-[#2563eb] to-[#7c3aed] px-4 font-sans text-[0.9rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-4 font-sans text-[0.9rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={isSaving}
               >
                 {isSaving ? t('documents.uploading') : t('documents.upload')}
