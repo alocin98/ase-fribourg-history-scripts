@@ -109,6 +109,11 @@ export function pageImageUrl(documentId: string, pageId: string): string {
   return `${API_URL}/documents/${documentId}/pages/${pageId}`
 }
 
+// Petite image de la page pour la liste (IIIF, au plus 80 x 104 px).
+export function pageThumbnailUrl(pageId: string): string {
+  return `${API_URL}/iiif/3/${pageId}/full/!80,104/0/default.jpg`
+}
+
 export function pageImageInfoUrl(pageId: string): string {
   return `${API_URL}/iiif/3/${pageId}/info.json`
 }

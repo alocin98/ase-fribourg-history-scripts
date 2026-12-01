@@ -192,6 +192,7 @@
     "transcribeRemaining_other": "Transcrire les pages restantes ({{count}})",
     "transcribeRemainingShort_one": "Transcrire ({{count}})",
     "transcribeRemainingShort_other": "Transcrire ({{count}})",
+    "progress": { "label": "Transcription en cours", "count": "{{done}}/{{total}} pages" },
     "transcribingProgress": "Transcription… {{done}}/{{total}}",
     "exportPdf": "Exporter en PDF",
     "exportingPdf": "Export PDF…",
