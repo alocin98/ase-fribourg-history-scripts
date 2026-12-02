@@ -18,6 +18,25 @@ def test_predict_returns_transcription(client):
     body = response.json()
     assert body["text"] == "hello"
     assert body["image_size"] == [20, 10]
+    assert body["lines"] == [
+        {
+            "index": 1,
+            "text": "hello",
+            "bbox": [0, 0, 10, 10],
+            "confidence": 0.9,
+            "words": [{"text": "hello", "confidence": 0.9}],
+        }
+    ]
+
+
+def test_predict_documents_its_response_schema(client):
+    schema = client.get("/openapi.json").json()
+
+    response = schema["paths"]["/predict"]["post"]["responses"]["200"]
+    assert response["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PredictResponse"
+    }
+    assert {"400", "422"} <= set(schema["paths"]["/predict"]["post"]["responses"])
 
 
 def test_predict_rejects_non_image(client):
