@@ -1,4 +1,4 @@
-// Poussière dorée qui flotte devant la vidéo du livre. Désactivée si l'utilisateur réduit les animations.
+// Gold dust drifts over the book video. Disabled when the user prefers reduced motion.
 import { useEffect, useRef } from 'react'
 
 type Mote = { x: number; y: number; r: number; vx: number; vy: number; a: number; phase: number }

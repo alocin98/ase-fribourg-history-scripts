@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
-// Nom de l'application en lettres classiques. « light » pour un fond sombre (accueil).
+// App name in a classic typeface. Use the light variant on dark backgrounds such as the landing page.
 export default function Brand({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
   const { t } = useTranslation()
   const light = tone === 'light'

@@ -1,4 +1,4 @@
-// Authentification par cookie de session, comme le backend.
+// Use session cookie authentication, as the backend does.
 import { ApiError, request } from './client'
 
 export type User = {

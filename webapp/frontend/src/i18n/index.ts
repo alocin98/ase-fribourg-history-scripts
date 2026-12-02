@@ -1,4 +1,4 @@
-// Configuration de l'internationalisation (anglais par défaut, français disponible).
+// Configure localization with English as the default and French as an option.
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
@@ -10,7 +10,7 @@ export type Language = (typeof LANGUAGES)[number]
 
 const LANGUAGE_KEY = 'ase_lang'
 
-// Langue choisie précédemment par l'utilisateur, sinon l'anglais.
+// Use the user's saved language preference, falling back to English.
 function getSavedLanguage(): Language {
   try {
     const saved = localStorage.getItem(LANGUAGE_KEY)
@@ -25,13 +25,13 @@ export const resources = {
   fr: { translation: fr },
 } as const
 
-// Mémorise la langue et la reporte sur <html lang> pour l'accessibilité.
+// Save the language and set <html lang> for accessibility.
 i18n.on('languageChanged', (lng) => {
   document.documentElement.lang = lng
   try {
     localStorage.setItem(LANGUAGE_KEY, lng)
   } catch {
-    // Stockage indisponible : la langue reste valable pour la session.
+    // If storage is unavailable, keep the language for the current session.
   }
 })
 
@@ -45,5 +45,5 @@ i18n.use(initReactI18next).init({
 
 export default i18n
 
-// Clé d'un message d'erreur de formulaire, traduite au moment de l'affichage.
+// Form error message key, translated when displayed.
 export type ErrorKey = `errors.${keyof typeof en.errors}`

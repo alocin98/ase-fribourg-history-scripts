@@ -9,7 +9,7 @@ type Props = {
   total: number
 }
 
-// Résumé du document entier, à côté du titre.
+// Summary for the whole document, next to the title.
 export default function DocumentRating({ rating, rated, total }: Props) {
   const { t } = useTranslation()
 

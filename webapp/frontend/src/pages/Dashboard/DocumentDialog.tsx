@@ -8,8 +8,8 @@ import type { ErrorKey } from '../../i18n'
 const fieldClass =
   'mt-2 w-full rounded-xl border border-[#dccdb3] bg-[#fcf8f0] px-3.5 py-3 font-sans text-base font-normal text-[#2a1d10] outline-none placeholder:text-[#a8957b] focus:border-[#8a5a2b] focus:bg-[#fffdf8] focus:shadow-[0_0_0_3px_rgba(138,90,43,0.12)]'
 
-// Fenêtre modale native pour créer un document.
-// Le parent la monte à l'ouverture et la démonte dans `onClose`. Échap et un clic sur le fond la ferment.
+// Native modal for creating a document.
+// The parent mounts it on open and unmounts it in `onClose`. Escape and backdrop clicks close it.
 export default function DocumentDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()

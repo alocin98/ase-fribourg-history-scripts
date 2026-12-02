@@ -17,7 +17,7 @@ function itemClass(tone: Tone, active = false): string {
   return `${base} ${active ? 'bg-[#f1e9da] text-[#2a1d10]' : 'text-[#4a3b2a] hover:bg-[#f4ede0]'}`
 }
 
-// Lien de navigation dans le menu (mis en avant quand c'est la page courante).
+// Navigation link, highlighted on the current page.
 export function MenuLink({ to, children }: { to: string; children: ReactNode }) {
   const tone = useContext(ToneContext)
   return (
@@ -27,7 +27,7 @@ export function MenuLink({ to, children }: { to: string; children: ReactNode }) 
   )
 }
 
-// Action du menu (ex. se déconnecter).
+// Menu action, such as signing out.
 export function MenuButton({
   children,
   onClick,
@@ -45,7 +45,7 @@ export function MenuButton({
   )
 }
 
-// Ligne « Langue » en bas du menu, séparée des liens.
+// Language row at the bottom of the menu, separated from the links.
 export function MenuLanguage() {
   const tone = useContext(ToneContext)
   const { t } = useTranslation()
@@ -60,8 +60,8 @@ export function MenuLanguage() {
   )
 }
 
-// Menu « burger » des petits écrans : regroupe les liens et actions de l'en-tête
-// dans un panneau déroulant. Sur desktop, les pages affichent leurs liens normalement.
+// On small screens, group header links and actions in a collapsible menu.
+// On desktop, each page displays its links directly.
 export default function HeaderMenu({
   children,
   className = '',
@@ -77,7 +77,7 @@ export default function HeaderMenu({
   const [open, setOpen] = useState(false)
   const light = tone === 'light'
 
-  // Referme le menu quand on change de page.
+  // Close the menu when navigating to another page.
   const [path, setPath] = useState(location.pathname)
   if (path !== location.pathname) {
     setPath(location.pathname)

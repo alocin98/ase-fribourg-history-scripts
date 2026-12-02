@@ -8,13 +8,13 @@ type Props = {
   src: string
   size: [number, number] | null
   line: TranscriptionLine | null
-  // Numéro affiché de la ligne ; par défaut son index dans le modèle.
+  // Displayed line number, defaulting to the model's index.
   number?: number
 }
 
 const STRIP_HEIGHT_REM = 3.5
 
-// Bande fixe au-dessus du texte : l'extrait de l'image d'où vient la ligne active.
+// Fixed strip above the transcript showing the image crop for the active line.
 export default function LineSource({ src, size, line, number }: Props) {
   const { t } = useTranslation()
 

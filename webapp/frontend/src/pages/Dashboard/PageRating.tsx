@@ -20,8 +20,8 @@ const bands: { level: ConfidenceLevel; key: 'linesHigh' | 'linesMedium' | 'lines
   { level: 'low', key: 'linesLow' },
 ]
 
-// Erreur estimée de la page, au-dessus de l'image, et nombre de lignes par bande.
-// Le détail par ligne est dans la marge de l'image.
+// Show the estimated page error above the image, along with line counts by confidence band.
+// Show per-line details in the image margin.
 export default function PageRating({ lines }: Props) {
   const { t } = useTranslation()
   const rating = pageRating(lines)

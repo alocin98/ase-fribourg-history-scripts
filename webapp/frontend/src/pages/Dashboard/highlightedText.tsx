@@ -7,7 +7,7 @@ const entityColors = {
   location: 'bg-[#d9e8de] decoration-[#2f6b4f]',
 }
 
-// Texte d'une ligne avec ses entités surlignées ; un clic ou le survol ouvre le résumé.
+// Highlight entities in the line text. Click or hover to open the summary.
 export function highlightedText(
   text: string,
   entities: LineEntity[],

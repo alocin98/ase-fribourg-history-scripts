@@ -10,9 +10,9 @@ import { confidenceLevel, confidencePercent } from './transcriptionLines'
 type Props = {
   layout: PageLayout
   activeIndex: number | null
-  // Vrai quand la ligne active l'est depuis l'image : on la ramène dans la zone visible.
+  // Scroll the active line into view when it was activated from the image.
   revealActive: boolean
-  // Ligne choisie dans la recherche, ramenée elle aussi dans la zone visible.
+  // Also scroll the line selected in search into view.
   focusedIndex: number | null
   onHover: (index: number | null) => void
   onOpen: (index: number) => void
@@ -32,12 +32,12 @@ type FragmentProps = {
   entities: LineEntity[]
 }
 
-// Une colonne plus étroite que cette part de la page (dates en marge, numéro de page)
-// prend la largeur de son texte au lieu d'une part proportionnelle, pour ne pas le couper.
+// When a column is narrower than this fraction of the page (such as a marginal date
+// or page number), size it to its text to avoid clipping.
 const NARROW_COLUMN = 0.15
 
-// Un fragment de ligne tel que BLLA l'a découpé, relié à son cadre sur l'image.
-// C'est du texte en ligne (et non un bouton) pour qu'il se coupe comme le reste du texte.
+// Each line fragment from BLLA is linked to its bounding box in the image.
+// Render it as inline text so it wraps with the surrounding text.
 function Fragment({
   line,
   gap,
@@ -57,8 +57,8 @@ function Fragment({
     if (active && reveal) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [active, reveal])
 
-  // L'écart vient de l'image, borné : entre deux fragments d'une même ligne, c'est le
-  // plus souvent une coupure de la segmentation plutôt qu'un vrai blanc.
+  // Clamp the gap measured from the image, because gaps between fragments of one line
+  // usually come from segmentation.
   const marginLeft = first ? undefined : `clamp(0.3em, ${(gap * 100).toFixed(2)}%, 2em)`
 
   return (
@@ -99,9 +99,9 @@ function Fragment({
   )
 }
 
-// La transcription disposée comme la page : une colonne par colonne de texte de l'image
-// (deux pour une double page), chaque rangée à sa hauteur sur la page, ses fragments
-// de gauche à droite. Le numéro d'une ligne s'affiche au survol, au-dessus du texte.
+// Lay out the transcript to match the image, with one column per text column
+// (two for a two-page spread). Place each row at its page height with fragments
+// ordered left to right. Show the line number above the text on hover.
 export default function PageTranscript({
   layout,
   activeIndex,
@@ -136,8 +136,8 @@ export default function PageTranscript({
             <li
               key={row.number}
               className="min-w-0 break-words"
-              // Le retrait s'applique à toute la rangée : une ligne trop longue se replie
-              // sous son début, pas contre le bord de la colonne.
+              // Indent the entire row so long lines wrap beneath their own start
+              // and stay offset from the column edge.
               style={{ gridRow: row.slot + 1, paddingLeft: `${(row.indent * 100).toFixed(2)}%` }}
             >
               {row.fragments.map((fragment, f) => (

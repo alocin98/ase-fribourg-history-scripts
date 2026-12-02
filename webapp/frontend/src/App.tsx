@@ -10,7 +10,7 @@ import RegisterPage from './pages/auth/RegisterPage'
 import WelcomePage from './pages/WelcomePage'
 import { AuthMotionLayout } from './pages/auth/useAuthTransition'
 
-// Attend que la session soit connue, puis laisse passer ou redirige.
+// Wait for the session check before rendering or redirecting.
 function SessionGate({ children, redirectTo }: { children: ReactNode; redirectTo?: string }) {
   const { ready } = useAuth()
   const { t } = useTranslation()
@@ -25,7 +25,7 @@ function SessionGate({ children, redirectTo }: { children: ReactNode; redirectTo
   return children
 }
 
-// /app exige une session. Sinon, direction la connexion.
+// /app requires a session. Redirect signed-out visitors to login.
 function RequireAuth() {
   const { user } = useAuth()
   return (
@@ -35,7 +35,7 @@ function RequireAuth() {
   )
 }
 
-// Connexion et inscription sont réservées aux visiteurs sans session.
+// Only signed-out visitors can access login and registration.
 function GuestOnly() {
   const { user } = useAuth()
   return (

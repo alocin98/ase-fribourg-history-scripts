@@ -21,8 +21,8 @@ describe('pageLayout', () => {
   })
 
   it('rebuilds a double page from fragments given in a mixed order', () => {
-    // Deux pages séparées par une gouttière vers x = 1000, interligne 200 px ;
-    // BLLA rend les fragments dans le désordre, d'une page à l'autre.
+    // Two pages with a gutter near x = 1000 and 200 px line spacing.
+    // BLLA returns fragments from the two pages out of order.
     const lines = [
       line(1, 'agreable', [400, 100, 900, 220]),
       line(2, 'fine morning', [1400, 110, 1900, 230]),
@@ -44,7 +44,7 @@ describe('pageLayout', () => {
     expect(layout.ordered.map((l) => l.index)).toEqual([3, 1, 4, 7, 5, 2, 6, 8, 9])
     expect(layout.rowCount).toBe(6)
     expect(layout.numbers).toMatchObject({ 3: 1, 1: 1, 5: 4, 2: 4, 9: 6 })
-    // Les deux pages commencent sur la même rangée de la grille.
+    // Both pages start on the same grid row.
     expect(layout.columns.map((column) => column.rows.map((row) => row.slot))).toEqual([
       [0, 1, 2],
       [0, 1, 2],
@@ -90,7 +90,7 @@ describe('pageLayout', () => {
   })
 
   it('keeps tightly spaced lines apart even when their padded boxes overlap', () => {
-    // Petite image : cadres de 60 px (marge comprise) pour un interligne de 33 px.
+    // Small image with 60 px boxes including padding and 33 px line spacing.
     const lines = [0, 1, 2, 3, 4].map((i) =>
       line(i + 1, `line ${i + 1}`, [0, i * 33, 500, i * 33 + 60]),
     )
@@ -98,7 +98,7 @@ describe('pageLayout', () => {
   })
 
   it('puts margin notes in front of the line at the same height', () => {
-    // Dix lignes de texte, et deux dates en marge à la hauteur des lignes 3 et 9.
+    // Ten lines of text and two marginal dates aligned with lines 3 and 9.
     const lines = Array.from({ length: 10 }, (_, i) =>
       line(i + 1, `text ${i + 1}`, [200, i * 100, 1000, i * 100 + 80]),
     )
