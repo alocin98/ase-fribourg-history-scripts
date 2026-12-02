@@ -1,16 +1,21 @@
 # interfaceML : API d'inférence OCR manuscrit
 
-Service Docker qui charge le pipeline du notebook `english_cursive_mvp.ipynb` et l'expose via **un seul endpoint**.
+Service Docker qui transcrit une page manuscrite et l'expose via `POST /predict` (plus `POST /entities` pour les entités nommées).
 
 ```
-page JPG/PNG → Kraken BLLA (segmentation en lignes) → TrOCR microsoft/trocr-small-handwritten → texte
+page JPG/PNG → Kraken BLLA (segmentation en lignes) → PP-OCRv6 medium (lecture de chaque ligne) → texte
 ```
+
+PP-OCRv6 medium ([zenodo 21788410](https://doi.org/10.5281/zenodo.21788410), Apache-2.0) est le meilleur modèle
+du benchmark (`ml-models/reports/leaderboard.md`) : 15,8 % de CER sur le jeu `quick`, contre 67,8 % pour
+TrOCR, le modèle utilisé jusque-là. Le pipeline est celui du benchmark (`ml-models/benchmark/bench/systems/ppocrv6.py`),
+ce service obtient le même résultat (15,2 % sur les 30 pages `quick`).
 
 ## Lancer
 
 ```bash
 cp exemple.env .env              # une seule fois
-make build                       # 1er build ~5 min (torch CPU, kraken, poids TrOCR intégrés à l'image)
+make build                       # 1er build ~5 min (torch CPU, kraken, poids PP-OCRv6 intégrés à l'image)
 make logs                        # attendre "Application startup complete"
 ```
 
@@ -23,14 +28,10 @@ En dev, `./app` est monté dans le conteneur et uvicorn recharge le code (et les
 ## Endpoint
 
 `POST /predict` en multipart, avec un champ `file` qui contient l'image de la page.
-
-| Paramètre (query) | Défaut | Rôle |
-|---|---|---|
-| `y_tolerance` | 60 | Écart vertical max (en px) pour fusionner les fragments BLLA d'une même ligne |
+Chaque ligne trouvée par BLLA est lue telle quelle, dans l'ordre de lecture de kraken (colonnes comprises).
 
 ```bash
 curl -F "file=@samples/english_page_test.jpg" localhost:8001/predict
-curl -F "file=@page.png" "localhost:8001/predict?y_tolerance=40"
 ```
 
 ```python
@@ -47,27 +48,30 @@ Réponse :
 ```json
 {
   "text": "imagine a vast sheet of paper on which straight lines , Triangle\nSquares , ...",
-  "lines": [{"index": 1, "text": "...", "bbox": [59, 30, 1163, 127]}, ...],
+  "lines": [{"index": 1, "text": "...", "bbox": [59, 30, 1163, 127], "confidence": 0.93,
+             "words": [{"text": "imagine", "confidence": 0.97}, ...]}, ...],
   "n_fragments": 19,
   "image_size": [1280, 926],
-  "models": {"segmentation": "kraken-blla (default)", "recognition": "microsoft/trocr-small-handwritten"}
+  "models": {"segmentation": "kraken-blla (default)", "recognition": "PP-OCRv6 medium (zenodo 21788410)"}
 }
 ```
 
-`bbox` = `[left, top, right, bottom]` en pixels de l'image d'origine.
+`bbox` = `[left, top, right, bottom]` en pixels de l'image d'origine. `confidence` = moyenne des probabilités
+que le modèle donne aux caractères de la ligne (ou du mot), entre 0 et 1.
 Erreurs : `400` si le fichier n'est pas une image, `422` si `file` manque ou si aucune ligne n'est détectée.
 La doc interactive est sur http://localhost:8001/docs.
 
 ## Notes
 
-- **Mémoire** : BLLA redimensionne la page à 1800 px de haut, donc la mémoire augmente avec le ratio largeur/hauteur. Le pic est d'environ 3,4 Go pour une page de ratio 1,4, testé dans une VM Docker de 4 Go. Pour que ça passe :
-  - oneDNN est désactivé (`MKLDNN=0`) ; avec oneDNN, le conteneur est tué (OOM) ;
+- **Mémoire** : BLLA redimensionne la page à 1800 px de haut, donc la mémoire augmente avec le ratio largeur/hauteur. Avec PP-OCRv6, le pic mesuré dans Docker est d'environ 4,1 Go sur une page de 7168×5477 px (147 lignes). Pour limiter la mémoire :
+  - oneDNN est désactivé (`MKLDNN=0`) ; avec oneDNN, le conteneur peut être tué (OOM) ;
   - une image plus large que 1,4:1 (une bande d'une seule ligne, par exemple) est complétée par du blanc en bas avant BLLA (`MAX_ASPECT`). Les bbox restent dans l'image d'origine.
 
   Pour plus de marge, augmentez la mémoire dans Docker Desktop → Settings → Resources.
-- **Temps** : environ 35 s par page complète et environ 20 s par ligne isolée, mesurés via l'API sur CPU dans Docker (Mac). Les requêtes passent l'une après l'autre, avec un seul worker.
-- **Versions** : kraken 5.3.0 impose torch 2.4, et transformers refuse les `.bin` avec torch < 2.6. On utilise donc la variante safetensors du modèle (PR #7 du dépôt HF, épinglée par commit dans le `Dockerfile`).
-- Variables d'env (voir `exemple.env`) : `ML_PORT` (`8001`), `DEVICE` (`cpu` par défaut), `MKLDNN` (`0`/`1`), `MAX_ASPECT` (`1.4`), `TROCR_MODEL` / `TROCR_REVISION` (build args).
+- **Temps** : environ 30 s par page (20–35 lignes) et 150 s pour une très grande page de 147 lignes, mesurés via l'API sur CPU dans Docker (Mac, 10 cœurs). Le backend attend au plus `MODEL_REQUEST_TIMEOUT` (300 s) par page. Les requêtes passent l'une après l'autre, avec un seul worker.
+- **Versions** : PP-OCRv6 demande kraken ≥ 7.1, donc torch ≥ 2.9 (on épingle kraken 7.2 et torch 2.14, comme l'environnement du benchmark).
+- **Poids** : téléchargés depuis Zenodo au build, puis vérifiés par leur sha256 (`PPOCR_SHA256` dans le `Dockerfile`) : l'image contient exactement le fichier évalué par le benchmark.
+- Variables d'env (voir `exemple.env`) : `ML_PORT` (`8001`), `DEVICE` (`cpu` par défaut), `NUM_THREADS` (vide = tous les cœurs), `MKLDNN` (`0`/`1`), `MAX_ASPECT` (`1.4`). Build args : `PPOCR_URL` / `PPOCR_SHA256`, `GLINER_MODEL`.
 
 ## Qualité du code
 

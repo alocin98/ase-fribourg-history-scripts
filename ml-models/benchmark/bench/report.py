@@ -2,7 +2,7 @@
 updates the leaderboard."""
 
 import json
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import fmean
@@ -83,6 +83,8 @@ def score_page(page: Page, record: dict) -> Score:
 
 def load_run(path: Path, pages: dict[str, Page]) -> Run:
     meta = json.loads((path / "meta.json").read_text())
+    if meta["system"] not in SYSTEMS:
+        raise ValueError(f"Unknown benchmark system: {meta['system']}")
     # The raw answers of the vision-language models are parsed again here, so a
     # parsing fix needs no new run.
     parse = PRESETS.get(meta["system"], {}).get("postprocess")
@@ -130,12 +132,6 @@ def rate_with_interval(scores: list[Score], kind: str) -> str:
     interval = bootstrap_interval(list(per_doc.values()))
     cell = pct(rate(scores, kind))
     return f"{cell} ({pct(interval[0])}–{pct(interval[1])})" if interval else cell
-
-
-def accuracy(scores: list[Score]) -> float | None:
-    if not scores:
-        return None
-    return sum(s.record["language"] == s.page.language for s in scores) / len(scores)
 
 
 def mean_time(scores: list[Score], key: str = "total") -> float | None:
@@ -222,23 +218,6 @@ HOW_TO_READ = """## How to read this
 - **Baselines**: vision-language models we don't tune, run once on this page set.
 - **Time / memory**: seconds per page without model loading, and peak memory, on the
   hardware in the footer."""
-
-HOW_TO_READ_LID = """## How to read this
-
-- **Accuracy**: pages whose detected language equals the dataset label. A page without
-  usable text counts as wrong."""
-
-METHOD_LID = """## Method
-
-Approach A, in two steps:
-
-1. **Transcribe**: Kraken's default layout model finds the text lines, and the first 10
-   are read with [McCATMuS](https://doi.org/10.5281/zenodo.13788177), a multilingual
-   handwriting model for the 16th to 21st century (trained mostly on French).
-2. **Detect**: [lingua](https://github.com/pemistahl/lingua-py) scores that text for
-   German, French, English and Latin only, and the language with the highest confidence
-   wins. Limiting the candidates to the archive's languages keeps it robust on noisy
-   transcriptions."""
 
 
 def transcription_report(run: Run, baselines: list[Run], details: bool):
@@ -418,67 +397,13 @@ def transcription_details(run: Run, runs: list[Run]) -> str:
     return "\n\n".join(out)
 
 
-def language_report(run: Run, details: bool):
-    scores = run.scores
-    out = [
-        f"# {run.label} on the `{run.set_name}` set ({len(scores)} pages)",
-        data_section([s.page for s in scores], run.set_name),
-        METHOD_LID,
-    ]
-    by_language = group_by(scores, lambda s: s.page.language)
-    rows = [
-        [LANGUAGES[code], len(items), pct(accuracy(items))] for code, items in by_language.items()
-    ]
-    rows.append(["**all**", len(scores), f"**{pct(accuracy(scores))}**"])
-    out.append(
-        "## Results\n\n"
-        + table(["language", "pages", "accuracy %"], rows)
-        + f"\n\n{num(mean_time(scores))} s per page."
-    )
-    out.append(HOW_TO_READ_LID)
-    if details:
-        codes = [*LANGUAGES, None]
-        counts = Counter((s.page.language, s.record["language"]) for s in scores)
-        confusion = [[true, *(counts[true, code] for code in codes)] for true in by_language]
-        rows = [
-            [f"`{source}`", items[0].page.group, len(items), pct(accuracy(items))]
-            for source, items in group_by(scores, lambda s: s.page.source).items()
-        ]
-        out.append(
-            "## Details\n\n### Detected languages (rows: true language)\n\n"
-            + table(["true \\ detected", *(code or "none" for code in codes)], confusion)
-            + "\n\n### Accuracy by source\n\n"
-            + table(["source", "group", "pages", "accuracy %"], rows)
-        )
-    out.append(footer(run, []))
-
-    summary = {
-        "task": "lid",
-        "label": run.label,
-        "set": run.set_name,
-        "pages": len(scores),
-        "accuracy": accuracy(scores),
-        "seconds_per_page": mean_time(scores),
-        "date": run.meta["started"][:10],
-    }
-    return "\n\n".join(out) + "\n", summary
-
-
 def write_report(run_dir: Path, details: bool = False) -> Path:
-    """Transcription reports go to ml-models/reports/, language detection reports
-    to ml-models/reports/language-detection/."""
     pages = {p.page_id: p for p in load_pages()}
     run = load_run(run_dir, pages)
-    if run.meta["task"] == "lid":
-        text, summary = language_report(run, details)
-        folder = REPORTS_DIR / "language-detection"
-    else:
-        system = run.meta["system"]
-        baselines = load_baselines(run.set_name, pages)
-        baselines = [b for b in baselines if b.meta["system"] != system]
-        text, summary = transcription_report(run, baselines, details)
-        folder = REPORTS_DIR
-    path = folder / f"{run.meta['started'][:10]}_{run.meta['system']}_{run.set_name}.md"
+    system = run.meta["system"]
+    baselines = [b for b in load_baselines(run.set_name, pages) if b.meta["system"] != system]
+    text, summary = transcription_report(run, baselines, details)
+    path = REPORTS_DIR / f"{run.meta['started'][:10]}_{system}_{run.set_name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     update_leaderboard(str(path.relative_to(REPORTS_DIR)), summary, pages)
@@ -535,23 +460,6 @@ def update_leaderboard(report: str, summary: dict, pages: dict[str, Page]):
                 f"## Transcription, `{set_name}` set (normalized, lower is better)\n\n"
                 + table(header, rows)
             )
-
-    lid = [(file, e) for file, e in entries.items() if e["task"] == "lid"]
-    if lid:
-        lid.sort(key=lambda item: -(item[1]["accuracy"] or 0))
-        rows = [
-            [
-                f"[{e['label']}]({file})",
-                f"`{e['set']}`",
-                e["date"],
-                pct(e["accuracy"]),
-                num(e["seconds_per_page"]),
-                e["pages"],
-            ]
-            for file, e in lid
-        ]
-        header = ["method", "set", "date", "accuracy %", "s / page", "pages"]
-        out.append("## Language detection (higher is better)\n\n" + table(header, rows))
 
     # The remarks at the end are written by hand and kept as they are.
     path = REPORTS_DIR / "leaderboard.md"

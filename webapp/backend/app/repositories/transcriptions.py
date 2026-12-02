@@ -6,17 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.documents import Document, DocumentShare, Page
 from app.models.transcriptions import (
+    ACTIVE_JOB_STATUSES,
     PageTranscription,
     TranscriptionEntities,
     TranscriptionJob,
+    TranscriptionJobStatus,
 )
-
-
-class TranscriptionJobStatus:
-    QUEUED = "queued"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
-    FAILED = "failed"
 
 
 class TranscriptionRepository:
@@ -101,6 +96,29 @@ class TranscriptionRepository:
             conditions.append(TranscriptionJob.owner_id == owner_id)
         result = await self.session.scalars(select(TranscriptionJob).where(*conditions))
         return result.one_or_none()
+
+    async def get_active_transcription_jobs(
+        self,
+        document_id: UUID,
+    ) -> list[TranscriptionJob]:
+        result = await self.session.scalars(
+            select(TranscriptionJob)
+            .where(
+                TranscriptionJob.document_id == document_id,
+                TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+            .order_by(TranscriptionJob.created_at)
+        )
+        return list(result.all())
+
+    async def fail_unfinished_transcription_jobs(self) -> int:
+        result = await self.session.execute(
+            update(TranscriptionJob)
+            .where(TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES))
+            .values(status=TranscriptionJobStatus.FAILED, finished_at=func.now())
+            .returning(TranscriptionJob.id)
+        )
+        return len(result.all())
 
     async def get_transcription_jobs_by_document_id(
         self,
@@ -214,7 +232,7 @@ class TranscriptionRepository:
     async def save_page_transcriptions(
         self, transcriptions: list[dict[str, object]]
     ) -> dict[UUID, UUID]:
-        """Enregistre les transcriptions et renvoie l'id de chacune, par page."""
+        """Save the transcriptions and return the id of each one, by page."""
         if not transcriptions:
             return {}
         statement = insert(PageTranscription).values(transcriptions)
@@ -319,7 +337,7 @@ class TranscriptionRepository:
         return result.one_or_none()
 
     async def save_transcription_entities(self, rows: list[dict[str, object]]) -> None:
-        """Enregistre les entités ({transcription_id, entities}) de chaque transcription."""
+        """Save the entities ({transcription_id, entities}) of each transcription."""
         if not rows:
             return
         statement = insert(TranscriptionEntities).values(rows)

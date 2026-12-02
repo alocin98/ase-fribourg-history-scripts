@@ -12,16 +12,20 @@ COPY requirements.txt .
 # match across both indexes (pip's default behaviour).
 RUN uv pip install --system --index-strategy unsafe-best-match -r requirements.txt
 
-# Télécharge les poids TrOCR au build : le conteneur démarre ensuite sans réseau.
-# Révision = PR #7 du dépôt HF (variante safetensors) : kraken impose torch 2.4 et
-# transformers refuse de charger pytorch_model.bin avec torch < 2.6.
-ARG TROCR_MODEL=microsoft/trocr-small-handwritten
-ARG TROCR_REVISION=8cb4cfdbd0f9863f3e8e62f7563321c2f0282c56
+# Télécharge les poids au build : le conteneur démarre ensuite sans réseau.
+# PP-OCRv6 medium (zenodo 21788410, Apache-2.0), le meilleur modèle du benchmark
+# (ml-models/reports/leaderboard.md). Le hash garantit qu'on embarque le fichier évalué.
+ARG PPOCR_URL="https://zenodo.org/records/21788410/files/medium.safetensors?download=1"
+ARG PPOCR_SHA256=15313b51ace64cbfa81f8f6ef25ad64f04e5a6fb7f7823e67b107527bc081ac9
 ARG GLINER_MODEL=urchade/gliner_small-v2.1
-ENV TROCR_MODEL=${TROCR_MODEL} \
-    TROCR_REVISION=${TROCR_REVISION} \
+ENV PPOCR_MODEL_PATH=/models/ppocrv6/medium.safetensors \
     GLINER_MODEL=${GLINER_MODEL}
-RUN python -c "import os; from transformers import TrOCRProcessor, VisionEncoderDecoderModel as M; n, r = os.environ['TROCR_MODEL'], os.environ['TROCR_REVISION']; TrOCRProcessor.from_pretrained(n, revision=r); M.from_pretrained(n, revision=r, use_safetensors=True)"
+RUN python -c "import hashlib, os, pathlib, sys, urllib.request; \
+path = pathlib.Path(os.environ['PPOCR_MODEL_PATH']); path.parent.mkdir(parents=True, exist_ok=True); \
+urllib.request.urlretrieve(sys.argv[1], path); \
+digest = hashlib.sha256(path.read_bytes()).hexdigest(); \
+sys.exit(0 if digest == sys.argv[2] else f'PP-OCRv6 checksum mismatch: {digest}')" \
+    "${PPOCR_URL}" "${PPOCR_SHA256}"
 RUN python -c "import os; from gliner import GLiNER; GLiNER.from_pretrained(os.environ['GLINER_MODEL'])"
 ENV HF_HUB_OFFLINE=1
 

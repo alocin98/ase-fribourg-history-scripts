@@ -1,7 +1,9 @@
+import lzma
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image
@@ -57,14 +59,16 @@ async def extract_and_upload_pages(
                 raise HTTPException(status_code=400, detail="Too many files in ZIP")
 
             image_members = []
+            declared_size = 0
             for member in members:
                 safe_path = _safe_zip_path(member.filename)
                 if safe_path.suffix.lower() not in ALLOWED_IMAGE_EXTENSIONS:
+                    continue
+                declared_size += member.file_size
+                if declared_size > settings.MAX_UPLOAD_SIZE:
                     raise HTTPException(
-                        status_code=400, detail="ZIP contains a non-image file"
+                        status_code=413, detail="Uncompressed ZIP is too large"
                     )
-                if member.file_size > settings.MAX_UPLOAD_SIZE:
-                    raise HTTPException(status_code=413, detail="An image is too large")
                 image_members.append((member, safe_path))
 
             if not image_members:
@@ -74,24 +78,51 @@ async def extract_and_upload_pages(
 
             pages = []
             uploaded_keys = []
+            extracted_size = 0
             try:
-                for page_number, (member, safe_path) in enumerate(
-                    image_members, start=first_page_number
-                ):
+                for member, safe_path in image_members:
+                    page_number = first_page_number + len(pages)
                     image_path = (
                         pages_dir / f"{page_number:04d}{safe_path.suffix.lower()}"
                     )
-                    with (
-                        archive.open(member) as source,
-                        image_path.open("wb") as target,
+                    try:
+                        with (
+                            archive.open(member) as source,
+                            image_path.open("wb") as target,
+                        ):
+                            while chunk := source.read(1024 * 1024):
+                                extracted_size += len(chunk)
+                                if extracted_size > settings.MAX_UPLOAD_SIZE:
+                                    raise HTTPException(
+                                        status_code=413,
+                                        detail="Uncompressed ZIP is too large",
+                                    )
+                                target.write(chunk)
+                    except (
+                        zipfile.BadZipFile,
+                        RuntimeError,  # Password required or unsupported compression.
+                        EOFError,
+                        lzma.LZMAError,
+                        zlib.error,
                     ):
-                        while chunk := source.read(1024 * 1024):
-                            target.write(chunk)
-                    with Image.open(image_path) as image:
-                        width, height = image.size
-                    image_key = f"{document_id}/pages/{image_path.name}"
+                        image_path.unlink(missing_ok=True)
+                        continue
+                    try:
+                        with Image.open(image_path) as image:
+                            image.load()
+                            width, height = image.size
+                    except (
+                        OSError,
+                        SyntaxError,
+                        ValueError,
+                        Image.DecompressionBombError,
+                    ):
+                        image_path.unlink()
+                        continue
+                    image_key = f"{document_id}/pages/{uuid4()}{image_path.suffix}"
                     uploaded_keys.append(image_key)
                     await upload_file(str(image_path), image_key)
+                    image_path.unlink()
                     pages.append(
                         {
                             "page_number": page_number,
@@ -105,5 +136,10 @@ async def extract_and_upload_pages(
                 for image_key in uploaded_keys:
                     await delete_file(image_key)
                 raise
+
+            if not pages:
+                raise HTTPException(
+                    status_code=400, detail="ZIP does not contain readable images"
+                )
 
     return pages

@@ -27,3 +27,27 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "f
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+
+# Layer rules, checked in CI with `lint-imports` (see documents/architecture.md).
+# A module may import from layers below it, never from layers above it.
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Backend layers"
+type = "layers"
+layers = [
+    "app.main",
+    "app.api",
+    "app.workers",
+    "app.services",
+    "app.repositories",
+    "app.models",
+    "app.infrastructure",
+    "app.core",
+]
+# Known exception: the worker validates model output with the API schemas. Moving
+# TranscriptionLine and RecognizedEntity to a neutral module will remove it.
+ignore_imports = [
+    "app.workers.transcription -> app.api.schemas.transcriptions",
+]

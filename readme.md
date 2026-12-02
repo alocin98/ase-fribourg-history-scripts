@@ -28,7 +28,13 @@ make start
 
 ## Architecture
 
-The backend code is written in python, frontend with typescript (react). We have a microservice architecture with backend, ml-backend and frontend.
+Manuscript AI has three services: a React/TypeScript frontend, a FastAPI backend
+(users, documents, transcription jobs; PostgreSQL and S3 storage), and a FastAPI
+ML backend that runs the OCR and entity-recognition models. The backend is
+organised in layers (routes → services → repositories → models), checked in CI.
+
+See [Architecture](./documents/architecture.md) for the component diagram, the
+backend layers, a request traced end to end and the transcription job lifecycle.
 
 ## Structure
 
@@ -46,11 +52,13 @@ The code is organized as follows:
 ```
 
 ## ML Models
-An overview of the used ML Models can be seen here: [Leaderboard](./ml-models/reports/leaderboard.md)
+
+[ML experiments](./ml-models/readme.md) · [Leaderboard](./ml-models/reports/leaderboard.md)
 
 
 ## Further reading
 
+- [Architecture](./documents/architecture.md): components, backend layers, request flow and job lifecycle
 - [Deployment](./documents/deployment.md): environments (production and dev), Coolify setup and how to release
 - [Workflow](./documents/workflow.md): branching strategy, commit conventions and the MVP
 - [Presentation (28.10.2026)](./documents/presentation%2028.10.26/Manuscript%20AI%20-%20slides.pdf): slides of the MVP presentation

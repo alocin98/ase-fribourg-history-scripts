@@ -23,15 +23,6 @@
     "seen_pages": 5,
     "cer_unseen": 0.4147996304423144
   },
-  "language-detection/2026-11-23_lid-mccatmus_quick.md": {
-    "task": "lid",
-    "label": "Language detection A",
-    "set": "quick",
-    "pages": 30,
-    "accuracy": 0.6666666666666666,
-    "seconds_per_page": 5.248713837432054,
-    "date": "2026-11-23"
-  },
   "2026-11-23_ppocrv6_quick.md": {
     "task": "htr",
     "label": "PP-OCRv6 medium",

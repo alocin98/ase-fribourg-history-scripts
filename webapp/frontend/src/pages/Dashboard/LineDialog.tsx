@@ -11,6 +11,9 @@ type Props = {
   size: [number, number] | null
   lines: TranscriptionLine[]
   index: number
+  // Numéro affiché de chaque ligne (par index) et leur nombre ; par défaut l'index du modèle.
+  numbers?: Record<number, number>
+  total?: number
   onNavigate: (index: number) => void
   onClose: () => void
 }
@@ -35,7 +38,16 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
 
 // Fenêtre centrée sur une seule ligne : l'extrait de l'image, sa transcription,
 // puis la confiance de chaque mot. Les flèches passent à la ligne voisine.
-export default function LineDialog({ src, size, lines, index, onNavigate, onClose }: Props) {
+export default function LineDialog({
+  src,
+  size,
+  lines,
+  index,
+  numbers,
+  total,
+  onNavigate,
+  onClose,
+}: Props) {
   const { t } = useTranslation()
   const titleId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -57,6 +69,7 @@ export default function LineDialog({ src, size, lines, index, onNavigate, onClos
   }, [])
 
   if (!line) return null
+  const number = numbers?.[line.index] ?? line.index
   const level = confidenceLevel(line.confidence)
 
   return (
@@ -76,7 +89,7 @@ export default function LineDialog({ src, size, lines, index, onNavigate, onClos
       <div className="flex items-center justify-between gap-3 border-b border-[#f1e9da] px-5 py-3.5 sm:px-6">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <h2 id={titleId} className="m-0 font-serif text-[1.1rem] font-semibold text-[#2a1d10]">
-            {t('documents.lineDialog.title', { n: line.index, total: lines.length })}
+            {t('documents.lineDialog.title', { n: number, total: total ?? lines.length })}
           </h2>
           {line.confidence !== null && (
             <span
@@ -130,7 +143,7 @@ export default function LineDialog({ src, size, lines, index, onNavigate, onClos
           </button>
         </div>
       </div>
-      <LineDetail key={line.index} src={src} size={size} line={line} />
+      <LineDetail key={line.index} src={src} size={size} line={line} number={number} />
     </dialog>
   )
 }
@@ -140,10 +153,12 @@ function LineDetail({
   src,
   size,
   line,
+  number,
 }: {
   src: string
   size: [number, number] | null
   line: TranscriptionLine
+  number: number
 }) {
   const { t } = useTranslation()
   const [hoveredWord, setHoveredWord] = useState<number | null>(null)
@@ -157,7 +172,7 @@ function LineDetail({
             size={size}
             bbox={line.bbox}
             maxHeightRem={7}
-            label={t('documents.lineSource', { n: line.index })}
+            label={t('documents.lineSource', { n: number })}
           />
         </div>
       )}

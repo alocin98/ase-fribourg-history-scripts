@@ -24,6 +24,11 @@ CORS and CSRF middleware and mounts the API router under `API_STR` (normally
 classes and persistence to repositories. SQLAlchemy models describe the
 database tables, while Pydantic schemas define request and response shapes.
 
+The allowed import directions between these layers are checked with
+import-linter (`make lint-imports`). See
+[documents/architecture.md](../../documents/architecture.md) for the layer
+rules, a request traced through each layer and the transcription job lifecycle.
+
 Document metadata and page records are stored in PostgreSQL. Uploaded ZIP files
 and extracted page images are stored in the SeaweedFS S3-compatible bucket
 configured by `BUCKET_*` settings. The API downloads objects through the storage
@@ -164,8 +169,9 @@ Available Make targets are:
 make format       # Format code and apply safe Ruff fixes
 make format-check # Check formatting without changing files
 make lint         # Run Ruff checks
+make lint-imports # Check the layer rules (import-linter)
 make test         # Run pytest
-make check        # Run formatting, lint, and tests
+make check        # Run formatting, lint, layer rules, and tests
 ```
 
 The frontend is in `../frontend` and uses Vite. From that directory:
@@ -196,7 +202,7 @@ With the default `API_STR=/api`, the main endpoints are:
 | `POST` | `/api/logout` | Revoke the current session |
 | `GET` | `/api/documents/me` | List the current user's documents |
 | `POST` | `/api/documents/` | Create document metadata |
-| `POST` | `/api/documents/{document_id}` | Upload a ZIP of document images |
+| `POST` | `/api/documents/{document_id}` | Upload a ZIP of images or a PDF |
 | `GET` | `/api/documents/{id}/pages` | List document pages with pagination |
 | `GET` | `/api/documents/{id}/pages/{page_id}` | Retrieve a page image |
 | `GET` | `/api/documents/{id}/pages/{page_id}/transcription` | Read a page transcription |
@@ -204,7 +210,8 @@ With the default `API_STR=/api`, the main endpoints are:
 | `DELETE` | `/api/documents/{id}` | Delete a document and its pages |
 | `POST` | `/api/transcriptions/document/{document_id}` | Start full-document transcription |
 | `POST` | `/api/transcriptions/document/{document_id}/pages/{page_id}` | Start transcription for one page |
-| `GET` | `/api/transcriptions/jobs/{job_id}` | Read transcription job status |
+| `GET` | `/api/transcriptions/document/{document_id}/jobs` | List unfinished transcription jobs of a document |
+| `GET` | `/api/transcriptions/jobs/{job_id}` | Read transcription job status (404 if the job is unknown or its document is not accessible) |
 | `GET` | `/api/iiif/3/{page_id}/info.json` | Read IIIF image metadata |
 | `GET` | `/api/iiif/3/{page_id}/{region}/{size}/{rotation}/{quality}.{format}` | Retrieve a transformed IIIF image |
 | `GET` | `/api/utils/health-check` | Check API and database availability |
@@ -214,9 +221,10 @@ Authentication uses an HTTP-only session cookie. State-changing requests are
 protected by CSRF middleware and should send the token from the CSRF cookie in
 the `X-CSRF-Token` header.
 
-Uploads must be ZIP files containing at least one image. Supported extensions
-are `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, and `.tiff`; ZIP paths are checked
-for traversal, and an archive may contain at most 1,000 files.
+Uploads must be PDF files or ZIP files containing at least one image. PDF pages
+are rendered to images. Supported image extensions in a ZIP are `.jpg`, `.jpeg`,
+`.png`, `.webp`, `.tif`, and `.tiff`; ZIP paths are checked for traversal, and an
+archive may contain at most 1,000 files.
 
 ## API documentation and database access
 

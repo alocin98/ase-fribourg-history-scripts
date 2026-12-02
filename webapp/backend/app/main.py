@@ -1,3 +1,6 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
@@ -5,13 +8,33 @@ from fastapi.routing import APIRoute
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.middleware import CSRFMiddleware
+from app.infrastructure.database.session import session_factory
+from app.workers.transcription import get_service
+
+logger = logging.getLogger(__name__)
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
     return f"{route.tags[0]}-{route.name}"
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Jobs run in this process (BackgroundTasks): any job still running at startup
+    # was interrupted by a restart and will never finish. Without this cleanup,
+    # the page would show it as "in progress" forever.
+    try:
+        async with session_factory() as session:
+            count = await get_service(session).fail_unfinished_jobs()
+        if count:
+            logger.warning("Marked %d interrupted transcription jobs as failed", count)
+    except Exception:
+        logger.exception("Could not clean up interrupted transcription jobs")
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=f"{settings.API_TITLE}",
     openapi_url=f"{settings.API_STR}/openapi.json",
     description=f"{settings.API_DESCRIPTION}",

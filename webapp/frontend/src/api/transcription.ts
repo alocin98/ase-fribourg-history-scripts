@@ -1,9 +1,10 @@
 // Transcription d'une page : le texte déjà enregistré est lu tout de suite.
-// Sinon un job est lancé, puis relu en long polling jusqu'au résultat.
+// Sinon un job est lancé, puis relu en long polling jusqu'au résultat. Les jobs
+// restent sur le serveur : après un rechargement, getActiveJobs permet de les suivre.
 
 import { ApiError, ensureCsrf, request } from './client'
 
-const POLL_INTERVAL_MS = 30000
+const POLL_INTERVAL_MS = 10000
 const POLL_TIMEOUT_MS = 3 * 60 * 10000
 // Une page prend quelques dizaines de secondes sur CPU ; marge large par page.
 const PAGE_TIMEOUT_MS = 2 * 60 * 1000
@@ -22,12 +23,34 @@ type TranscriptionJob = {
   status?: string
 }
 
+// The job no longer exists, or the user lost access to its document: the API answers
+// 404 in both cases, so that a job ID alone reveals nothing.
+export class TranscriptionJobNotFoundError extends ApiError {
+  constructor() {
+    super(404, 'Transcription job not found')
+  }
+}
+
+async function readJob(jobId: string, signal?: AbortSignal): Promise<TranscriptionJob> {
+  try {
+    return await request<TranscriptionJob>(`/transcriptions/jobs/${jobId}`, {
+      signal,
+      headers: { 'X-CSRF-Token': await ensureCsrf() },
+    })
+  } catch (error) {
+    if (!signal?.aborted && error instanceof ApiError && error.status === 404) {
+      throw new TranscriptionJobNotFoundError()
+    }
+    throw error
+  }
+}
+
 // Rectangle en pixels de l'image d'origine : [gauche, haut, droite, bas].
 export type BBox = [number, number, number, number]
 
 export type TranscriptionWord = {
   text: string
-  // Moyenne des probabilités des tokens du mot, entre 0 et 1.
+  // Moyenne des probabilités des caractères du mot, entre 0 et 1.
   confidence: number
 }
 
@@ -165,27 +188,62 @@ export async function getPageTranscription(
   }
 }
 
-// Attend que le job se termine, puis renvoie le texte enregistré pour la page.
-export async function transcribePage(
+// Job encore en attente ou en cours sur le serveur (page_id null : tout le document).
+export type ActiveTranscriptionJob = {
+  job_id: string
+  status: string
+  page_id: string | null
+}
+
+// Les jobs du document qui ne sont pas terminés, pour les suivre après un rechargement.
+export async function getActiveJobs(
+  documentId: string,
+  signal?: AbortSignal,
+): Promise<ActiveTranscriptionJob[]> {
+  try {
+    return await request<ActiveTranscriptionJob[]>(`/transcriptions/document/${documentId}/jobs`, {
+      signal,
+    })
+  } catch (error) {
+    if (signal?.aborted) throw error
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return []
+    throw error
+  }
+}
+
+async function startJob(path: string, signal?: AbortSignal): Promise<string> {
+  const job = await request<TranscriptionJob>(path, { method: 'POST', signal })
+  if (!job.job_id) throw new ApiError(0, 'Transcription')
+  return job.job_id
+}
+
+// Lance la transcription d'une page et renvoie l'identifiant du job.
+export function startPageTranscription(
   documentId: string,
   pageId: string,
   signal?: AbortSignal,
-): Promise<PageTranscription> {
-  const job = await request<TranscriptionJob>(
-    `/transcriptions/document/${documentId}/pages/${pageId}`,
-    {
-      method: 'POST',
-      signal,
-    },
-  )
-  if (!job.job_id) throw new ApiError(0, 'Transcription')
+): Promise<string> {
+  return startJob(`/transcriptions/document/${documentId}/pages/${pageId}`, signal)
+}
 
+// Lance la transcription des pages restantes du document et renvoie l'identifiant du job.
+export function startDocumentTranscription(
+  documentId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  return startJob(`/transcriptions/document/${documentId}`, signal)
+}
+
+// Attend que le job de la page se termine, puis renvoie le texte enregistré pour la page.
+export async function waitForPageTranscription(
+  documentId: string,
+  pageId: string,
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<PageTranscription> {
   const started = Date.now()
   while (!signal?.aborted) {
-    const current = await request<TranscriptionJob>(`/transcriptions/jobs/${job.job_id}`, {
-      signal,
-      headers: { 'X-CSRF-Token': await ensureCsrf() },
-    })
+    const current = await readJob(jobId, signal)
     const status = (current.status ?? '').toLowerCase()
 
     if (DONE_STATUSES.has(status)) {
@@ -202,27 +260,18 @@ export async function transcribePage(
   throw new DOMException('Aborted', 'AbortError')
 }
 
-// Transcrit toutes les pages qui n'ont pas encore de transcription complète.
+// Attend que le job du document se termine.
 // onTick est appelé à chaque relecture du job, pour relire les pages déjà terminées.
-export async function transcribeDocument(
-  documentId: string,
+export async function waitForDocumentTranscription(
+  jobId: string,
   pageCount: number,
   signal?: AbortSignal,
   onTick?: () => void,
 ): Promise<void> {
-  const job = await request<TranscriptionJob>(`/transcriptions/document/${documentId}`, {
-    method: 'POST',
-    signal,
-  })
-  if (!job.job_id) throw new ApiError(0, 'Transcription')
-
   const timeout = POLL_TIMEOUT_MS + pageCount * PAGE_TIMEOUT_MS
   const started = Date.now()
   while (!signal?.aborted) {
-    const current = await request<TranscriptionJob>(`/transcriptions/jobs/${job.job_id}`, {
-      signal,
-      headers: { 'X-CSRF-Token': await ensureCsrf() },
-    })
+    const current = await readJob(jobId, signal)
     const status = (current.status ?? '').toLowerCase()
 
     if (DONE_STATUSES.has(status)) return
@@ -233,6 +282,27 @@ export async function transcribeDocument(
   }
 
   throw new DOMException('Aborted', 'AbortError')
+}
+
+// Lance la transcription de la page et attend le texte enregistré.
+export async function transcribePage(
+  documentId: string,
+  pageId: string,
+  signal?: AbortSignal,
+): Promise<PageTranscription> {
+  const jobId = await startPageTranscription(documentId, pageId, signal)
+  return waitForPageTranscription(documentId, pageId, jobId, signal)
+}
+
+// Transcrit toutes les pages qui n'ont pas encore de transcription complète.
+export async function transcribeDocument(
+  documentId: string,
+  pageCount: number,
+  signal?: AbortSignal,
+  onTick?: () => void,
+): Promise<void> {
+  const jobId = await startDocumentTranscription(documentId, signal)
+  return waitForDocumentTranscription(jobId, pageCount, signal, onTick)
 }
 
 // Une page du document dont la transcription contient le terme cherché.

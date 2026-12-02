@@ -13,7 +13,7 @@ stop-all:
 logs:
 	docker-compose -f Docker-compose.yml logs -f
 # --- Code quality (run locally with: pip install -r requirements-dev.txt) ---
-.PHONY: format format-check lint test check
+.PHONY: format format-check lint lint-imports test check
 
 format:
 	ruff format .
@@ -25,7 +25,11 @@ format-check:
 lint:
 	ruff check .
 
+# Layer rules (api → workers → services → repositories → models), see pyproject.toml.
+lint-imports:
+	lint-imports
+
 test:
 	pytest
 
-check: format-check lint test
+check: format-check lint lint-imports test

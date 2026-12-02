@@ -165,19 +165,19 @@
     "linesLow_one": "{{count}} ligne < {{medium}} %",
     "linesLow_other": "{{count}} lignes < {{medium}} %",
     "confidence": "Confiance {{value}} %",
-    "confidenceHint": "Probabilité moyenne donnée par le modèle aux tokens de cette ligne.",
+    "confidenceHint": "Probabilité moyenne donnée par le modèle aux caractères de cette ligne.",
     "pageConfidence": "Page · confiance {{value}} %",
     "documentConfidence": "Document · confiance {{value}} %",
     "confidenceInfo": {
       "open": "Comment la confiance est-elle calculée ?",
-      "title": "Confiance moyenne par token",
-      "tokens": "TrOCR écrit chaque ligne comme une suite de n tokens (morceaux de mots de son vocabulaire). Pour chaque token i produit, le décodeur donne la probabilité pᵢ qu'il a attribuée à ce choix.",
-      "definition": "La confiance d'une ligne est la moyenne de ces probabilités. Si le modèle est bien calibré, environ (1 − confiance) des tokens de la ligne sont faux.",
+      "title": "Confiance moyenne par caractère",
+      "tokens": "PP-OCRv6 lit chaque ligne comme une suite de n caractères. Pour chaque caractère i produit, le modèle donne la probabilité pᵢ qu'il a attribuée à ce choix.",
+      "definition": "La confiance d'une ligne est la moyenne de ces probabilités. Si le modèle est bien calibré, environ (1 − confiance) des caractères de la ligne sont faux.",
       "average": "Les valeurs de la page et du document sont la moyenne de la confiance de toutes leurs lignes. Les couleurs utilisent le pourcentage arrondi :",
       "bandHigh": "confiance ≥ {{high}} %",
       "bandMedium": "{{medium}} % ≤ confiance < {{high}} %",
       "bandLow": "confiance < {{medium}} %",
-      "caveat": "C'est l'estimation du modèle lui-même, pas une comparaison avec une transcription correcte (ce serait le taux d'erreur par caractère, CER, qui demande une vérité terrain). Un token faux prédit avec une forte probabilité augmente quand même la confiance."
+      "caveat": "C'est l'estimation du modèle lui-même, pas une comparaison avec une transcription correcte (ce serait le taux d'erreur par caractère, CER, qui demande une vérité terrain). Un caractère faux prédit avec une forte probabilité augmente quand même la confiance."
     },
     "lineDialog": {
       "title": "Ligne {{n}} sur {{total}}",
@@ -250,6 +250,7 @@
     "deleteFailed": "Impossible de supprimer ce document.",
     "transcriptionFailed": "La transcription n’a pas pu être obtenue.",
     "documentTranscriptionFailed": "Certaines pages n'ont pas pu être transcrites. Relancez pour les reprendre.",
+    "transcriptionJobNotFound": "Cette transcription n’est plus disponible. Relancez-la.",
     "exportPdfFailed": "Impossible d’exporter le PDF. Réessayez plus tard.",
     "shareFailed": "Impossible de partager ce document.",
     "shareLoadFailed": "Impossible de charger les partages.",
