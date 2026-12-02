@@ -31,6 +31,7 @@ import {
   getActiveJobs,
   transcribeDocument,
   transcribePage,
+  TranscriptionJobNotFoundError,
   waitForDocumentTranscription,
   waitForPageTranscription,
   type EntitySummary,
@@ -138,10 +139,12 @@ export default function DocumentOverviewPage() {
   // lancer une page n'arrête pas de suivre les autres.
   const [pendingIds, setPendingIds] = useState<string[]>([])
   const [failedIds, setFailedIds] = useState<string[]>([])
+  // Failed pages whose job no longer exists (or is no longer accessible).
+  const [lostJobIds, setLostJobIds] = useState<string[]>([])
   const pollAborts = useRef(new Map<string, AbortController>())
   // Transcription des pages restantes : pages attendues par le job en cours.
   const [documentJob, setDocumentJob] = useState<{ pageIds: string[] } | null>(null)
-  const [documentJobFailed, setDocumentJobFailed] = useState(false)
+  const [documentJobError, setDocumentJobError] = useState<'failed' | 'notFound' | null>(null)
   const documentAbort = useRef<AbortController | null>(null)
   // Dernières versions des fonctions de suivi, pour les appeler depuis le chargement.
   const followers = useRef<{
@@ -165,7 +168,7 @@ export default function DocumentOverviewPage() {
     entityInfoCache.current.clear()
     entityInfoAbort.current?.abort()
     setDocumentJob(null)
-    setDocumentJobFailed(false)
+    setDocumentJobError(null)
     documentAbort.current?.abort()
     setPendingIds([])
     setFailedIds([])
@@ -377,14 +380,18 @@ export default function DocumentOverviewPage() {
     pollAborts.current.set(pageId, controller)
     setPendingIds((current) => withId(current, pageId))
     setFailedIds((current) => without(current, pageId))
+    setLostJobIds((current) => without(current, pageId))
     try {
       const text = await wait(controller.signal)
       if (controller.signal.aborted) return
       setTexts((current) => ({ ...current, [pageId]: text }))
       setFailedIds((current) => without(current, pageId))
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return
       setFailedIds((current) => withId(current, pageId))
+      if (error instanceof TranscriptionJobNotFoundError) {
+        setLostJobIds((current) => withId(current, pageId))
+      }
     } finally {
       if (pollAborts.current.get(pageId) === controller) {
         pollAborts.current.delete(pageId)
@@ -430,7 +437,7 @@ export default function DocumentOverviewPage() {
     const controller = new AbortController()
     documentAbort.current = controller
     setDocumentJob({ pageIds })
-    setDocumentJobFailed(false)
+    setDocumentJobError(null)
     let lastRefresh = 0
     try {
       await wait(controller.signal, () => {
@@ -439,9 +446,9 @@ export default function DocumentOverviewPage() {
         lastRefresh = Date.now()
         void refreshPages(pageIds, controller.signal)
       })
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return
-      setDocumentJobFailed(true)
+      setDocumentJobError(error instanceof TranscriptionJobNotFoundError ? 'notFound' : 'failed')
     }
     await refreshPages(pageIds, controller.signal)
     if (documentAbort.current === controller) setDocumentJob(null)
@@ -785,9 +792,13 @@ export default function DocumentOverviewPage() {
                 </div>
               </div>
             )}
-            {documentJobFailed && (
+            {documentJobError && (
               <p className="mt-4 mb-0 text-[0.9rem] text-[#dc2626]" role="alert">
-                {t('errors.documentTranscriptionFailed')}
+                {t(
+                  documentJobError === 'notFound'
+                    ? 'errors.transcriptionJobNotFound'
+                    : 'errors.documentTranscriptionFailed',
+                )}
               </p>
             )}
             {exportError && (
@@ -993,7 +1004,11 @@ export default function DocumentOverviewPage() {
                 <div className="mt-4 min-h-0 flex-1 overflow-y-auto font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#33251a]">
                   {failed ? (
                     <p className="m-0 text-[#6b5a45]" role="alert">
-                      {t('errors.transcriptionFailed')}
+                      {t(
+                        selectedId !== null && lostJobIds.includes(selectedId)
+                          ? 'errors.transcriptionJobNotFound'
+                          : 'errors.transcriptionFailed',
+                      )}
                     </p>
                   ) : waiting ? (
                     <p className="m-0 text-[#6b5a45]">{t('documents.transcribing')}</p>

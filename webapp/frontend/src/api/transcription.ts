@@ -23,6 +23,28 @@ type TranscriptionJob = {
   status?: string
 }
 
+// The job no longer exists, or the user lost access to its document: the API answers
+// 404 in both cases, so that a job ID alone reveals nothing.
+export class TranscriptionJobNotFoundError extends ApiError {
+  constructor() {
+    super(404, 'Transcription job not found')
+  }
+}
+
+async function readJob(jobId: string, signal?: AbortSignal): Promise<TranscriptionJob> {
+  try {
+    return await request<TranscriptionJob>(`/transcriptions/jobs/${jobId}`, {
+      signal,
+      headers: { 'X-CSRF-Token': await ensureCsrf() },
+    })
+  } catch (error) {
+    if (!signal?.aborted && error instanceof ApiError && error.status === 404) {
+      throw new TranscriptionJobNotFoundError()
+    }
+    throw error
+  }
+}
+
 // Rectangle en pixels de l'image d'origine : [gauche, haut, droite, bas].
 export type BBox = [number, number, number, number]
 
@@ -221,10 +243,7 @@ export async function waitForPageTranscription(
 ): Promise<PageTranscription> {
   const started = Date.now()
   while (!signal?.aborted) {
-    const current = await request<TranscriptionJob>(`/transcriptions/jobs/${jobId}`, {
-      signal,
-      headers: { 'X-CSRF-Token': await ensureCsrf() },
-    })
+    const current = await readJob(jobId, signal)
     const status = (current.status ?? '').toLowerCase()
 
     if (DONE_STATUSES.has(status)) {
@@ -252,10 +271,7 @@ export async function waitForDocumentTranscription(
   const timeout = POLL_TIMEOUT_MS + pageCount * PAGE_TIMEOUT_MS
   const started = Date.now()
   while (!signal?.aborted) {
-    const current = await request<TranscriptionJob>(`/transcriptions/jobs/${jobId}`, {
-      signal,
-      headers: { 'X-CSRF-Token': await ensureCsrf() },
-    })
+    const current = await readJob(jobId, signal)
     const status = (current.status ?? '').toLowerCase()
 
     if (DONE_STATUSES.has(status)) return
