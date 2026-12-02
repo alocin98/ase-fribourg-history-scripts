@@ -1,0 +1,47 @@
+name: Webapp smoke tests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: API and browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            testing/package-lock.json
+            webapp/frontend/package-lock.json
+
+      - run: npm ci --prefix testing
+      - run: npm ci --prefix webapp/frontend
+
+      - name: Install Chromium
+        working-directory: testing
+        run: npx playwright install --with-deps chromium
+
+      - run: make test-smoke
+
+      - name: Upload browser failure details
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            testing/playwright-report
+            testing/test-results
+          if-no-files-found: ignore
