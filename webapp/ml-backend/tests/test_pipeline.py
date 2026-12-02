@@ -1,52 +1,85 @@
+import threading
 from types import SimpleNamespace
 
+from PIL import Image
+
 from app.pipeline import (
+    Pipeline,
     extract_strict_dates,
-    group_blla_fragments,
-    group_tokens,
+    group_characters,
     normalize_entity_text,
 )
 
 
-def line(y):
-    return SimpleNamespace(baseline=[(0, y), (100, y)])
+def test_characters_are_grouped_into_words():
+    words, confidence = group_characters("ab c", [0.2, 0.6, 1.0, 0.6])
 
-
-def test_fragments_on_the_same_line_are_grouped():
-    groups = group_blla_fragments([line(100), line(110), line(300)], y_tolerance=60)
-
-    assert [len(group["lines"]) for group in groups] == [2, 1]
-    assert groups[0]["mean_y"] == 105
-
-
-def test_groups_are_sorted_top_to_bottom():
-    groups = group_blla_fragments([line(300), line(100)], y_tolerance=60)
-
-    assert [group["mean_y"] for group in groups] == [100, 300]
-
-
-def test_zero_tolerance_keeps_fragments_apart():
-    groups = group_blla_fragments([line(100), line(101)], y_tolerance=0)
-
-    assert len(groups) == 2
-
-
-def to_string(tokens):
-    return "".join(tokens).replace("▁", " ")
-
-
-def test_tokens_are_grouped_into_words():
-    words, confidence = group_tokens(
-        ["▁Ver", "agon", "s", "▁,"], [0.2, 0.6, 1.0, 1.0], to_string
-    )
-
-    assert [word["text"] for word in words] == ["Veragons", ","]
-    assert words[0]["confidence"] == 0.6
-    assert confidence == 0.7
+    assert [word["text"] for word in words] == ["ab", "c"]
+    assert words[0]["confidence"] == 0.4
+    assert words[1]["confidence"] == 0.6
+    assert confidence == 0.6
 
 
 def test_empty_line_has_no_words_and_no_confidence():
-    assert group_tokens([], [], to_string) == ([], None)
+    assert group_characters("", []) == ([], None)
+
+
+def record(prediction, confidences, left, right, y):
+    return SimpleNamespace(
+        prediction=prediction,
+        confidences=confidences,
+        baseline=[(left, y), (right, y)],
+        boundary=[(left, y - 20), (right, y - 20), (right, y + 5), (left, y + 5)],
+    )
+
+
+def pipeline_with(records):
+    pipeline = Pipeline.__new__(Pipeline)
+    pipeline._lock = threading.Lock()
+    pipeline.recognize = lambda image: records
+    return pipeline
+
+
+def test_lines_keep_kraken_reading_order():
+    # Deux colonnes : kraken lit la colonne de gauche avant celle de droite, même si
+    # leurs lignes sont à la même hauteur.
+    records = [
+        record(
+            " left one ",
+            [0.1, 1.0, 1.0, 1.0, 1.0, 0.1, 1.0, 1.0, 1.0, 0.1],
+            10,
+            250,
+            100,
+        ),
+        record("left two", [0.5] * 8, 10, 250, 200),
+        record("right one", [0.8] * 9, 400, 700, 100),
+        record("", [], 400, 700, 200),
+    ]
+
+    result = pipeline_with(records)(Image.new("RGB", (800, 600)))
+
+    assert [line["text"] for line in result["lines"]] == [
+        "left one",
+        "left two",
+        "right one",
+    ]
+    assert [line["index"] for line in result["lines"]] == [1, 2, 3]
+    first = result["lines"][0]
+    # Les espaces de bord sont retirés, sans décaler les confiances des caractères.
+    assert [word["confidence"] for word in first["words"]] == [1.0, 1.0]
+    assert first["bbox"] == [0, 68, 263, 118]
+    assert result["text"] == "left one left two right one"
+    assert result["n_fragments"] == 4
+    assert result["image_size"] == [800, 600]
+
+
+def test_page_without_text_has_no_lines():
+    result = pipeline_with([record("  ", [0.4, 0.4], 0, 100, 50)])(
+        Image.new("RGB", (200, 100))
+    )
+
+    assert result["lines"] == []
+    assert result["text"] == ""
 
 
 def test_entity_text_uses_spaces_without_changing_offsets():

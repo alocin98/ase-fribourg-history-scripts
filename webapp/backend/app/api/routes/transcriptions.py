@@ -21,7 +21,11 @@ from app.api.dependencies.injection import (
     DocumentServiceDep,
     TranscriptionServiceDep,
 )
-from app.api.schemas.transcriptions import EntitySummaryResponse, TranscriptionResponse
+from app.api.schemas.transcriptions import (
+    ActiveTranscriptionJob,
+    EntitySummaryResponse,
+    TranscriptionResponse,
+)
 from app.models.documents import DocumentAccessRole
 from app.models.user import User
 from app.workers.queue import enqueue_document_transcription, enqueue_page_transcription
@@ -305,6 +309,33 @@ async def create_page_transcription(
     enqueue_page_transcription(background_tasks, jobs.id)
 
     return TranscriptionResponse(job_id=jobs.id, status=jobs.status)
+
+
+@router.get(
+    "/document/{document_id}/jobs",
+    name="list_active_transcription_jobs",
+    description="List the transcription jobs of a document that are still queued or running, so a reloaded page can show and follow them.",
+)
+async def list_active_transcription_jobs(
+    document_id: UUID,
+    document_service: DocumentServiceDep,
+    transcription_service: TranscriptionServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> list[ActiveTranscriptionJob]:
+    if not await document_service.document_exists(document_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+    role = await document_service.get_access_role(document_id, current_user.id)
+    if role is None:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have access to this document",
+        )
+
+    jobs = await transcription_service.get_active_document_jobs(document_id)
+    return [
+        ActiveTranscriptionJob(job_id=job.id, status=job.status, page_id=job.page_id)
+        for job in jobs
+    ]
 
 
 @router.get(

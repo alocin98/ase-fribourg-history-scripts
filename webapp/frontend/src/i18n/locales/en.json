@@ -165,19 +165,19 @@
     "linesLow_one": "{{count}} line < {{medium}} %",
     "linesLow_other": "{{count}} lines < {{medium}} %",
     "confidence": "Confidence {{value}} %",
-    "confidenceHint": "Mean probability the model gave to the tokens of this line.",
+    "confidenceHint": "Mean probability the model gave to the characters of this line.",
     "pageConfidence": "Page · confidence {{value}} %",
     "documentConfidence": "Document · confidence {{value}} %",
     "confidenceInfo": {
       "open": "How is the confidence computed?",
-      "title": "Mean token confidence",
-      "tokens": "TrOCR writes each line as a sequence of n tokens (sub-word pieces of its vocabulary). For every token i it outputs, the decoder gives the probability pᵢ it assigned to that choice.",
-      "definition": "The confidence of a line is the mean of these probabilities. If the model is well calibrated, about (1 − confidence) of the line's tokens are wrong.",
+      "title": "Mean character confidence",
+      "tokens": "PP-OCRv6 reads each line as a sequence of n characters. For every character i it outputs, the model gives the probability pᵢ it assigned to that choice.",
+      "definition": "The confidence of a line is the mean of these probabilities. If the model is well calibrated, about (1 − confidence) of the line's characters are wrong.",
       "average": "Page and document values are the mean confidence of all their lines. Colours use the rounded percentage:",
       "bandHigh": "confidence ≥ {{high}} %",
       "bandMedium": "{{medium}} % ≤ confidence < {{high}} %",
       "bandLow": "confidence < {{medium}} %",
-      "caveat": "This is the model's own estimate, not a comparison with a correct transcription (that would be the character error rate, CER, which needs ground truth). A wrong token predicted with high probability still raises the confidence."
+      "caveat": "This is the model's own estimate, not a comparison with a correct transcription (that would be the character error rate, CER, which needs ground truth). A wrong character predicted with high probability still raises the confidence."
     },
     "lineDialog": {
       "title": "Line {{n}} of {{total}}",

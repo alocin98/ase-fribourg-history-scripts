@@ -19,6 +19,13 @@ class TranscriptionJobStatus:
     FAILED = "failed"
 
 
+# Un job dans l'un de ces états n'est pas encore terminé.
+ACTIVE_JOB_STATUSES = (
+    TranscriptionJobStatus.QUEUED,
+    TranscriptionJobStatus.IN_PROGRESS,
+)
+
+
 class TranscriptionRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -101,6 +108,29 @@ class TranscriptionRepository:
             conditions.append(TranscriptionJob.owner_id == owner_id)
         result = await self.session.scalars(select(TranscriptionJob).where(*conditions))
         return result.one_or_none()
+
+    async def get_active_transcription_jobs(
+        self,
+        document_id: UUID,
+    ) -> list[TranscriptionJob]:
+        result = await self.session.scalars(
+            select(TranscriptionJob)
+            .where(
+                TranscriptionJob.document_id == document_id,
+                TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+            .order_by(TranscriptionJob.created_at)
+        )
+        return list(result.all())
+
+    async def fail_unfinished_transcription_jobs(self) -> int:
+        result = await self.session.execute(
+            update(TranscriptionJob)
+            .where(TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES))
+            .values(status=TranscriptionJobStatus.FAILED, finished_at=func.now())
+            .returning(TranscriptionJob.id)
+        )
+        return len(result.all())
 
     async def get_transcription_jobs_by_document_id(
         self,
