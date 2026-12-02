@@ -37,7 +37,7 @@ run:
 
 # medusa-9b reads the lines of the latest ppocrv6 run, so ppocrv6 comes first.
 candidates:
-	for system in trocr mccatmus lid-mccatmus; do $(TROCR) -m bench run $$system --set $(SET); done
+	for system in trocr mccatmus; do $(TROCR) -m bench run $$system --set $(SET); done
 	$(KRAKEN7) -m bench run ppocrv6 --set $(SET)
 	$(VLM) -m bench run medusa-9b --set $(SET)
 

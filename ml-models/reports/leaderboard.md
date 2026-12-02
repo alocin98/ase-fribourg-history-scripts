@@ -14,12 +14,6 @@ Headline numbers of every report and of the baselines, best first. Updated with 
 | [McCATMuS](2026-11-23_mccatmus_quick.md)                     | 2026-11-23 | 40.8  | 81.0  | 7.0      | 30    | 5                |
 | [TrOCR](2026-11-23_trocr_quick.md)                           | 2026-11-23 | 67.8  | 96.7  | 11.9     | 30    | not checked      |
 
-## Language detection (higher is better)
-
-| method                                                                      | set     | date       | accuracy % | s / page | pages |
-| --------------------------------------------------------------------------- | ------- | ---------- | ---------- | -------- | ----- |
-| [Language detection A](language-detection/2026-11-23_lid-mccatmus_quick.md) | `quick` | 2026-11-23 | 66.7       | 5.2      | 30    |
-
 ## Remarks
 
 The `quick` set was rebuilt on 2026-11-23 (see `benchmark/README.md`, "Page sets"): 10 of its 30 pages are newly added German pages no model has seen, the other 20 are the pages the fewest models were trained on, and pages whose transcription leaves out printed or stamped text are gone. All models were run again on it. The two remarks below ("Manual Review of the data", "Some points about qwen") are about the previous `quick` set.

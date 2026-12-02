@@ -26,26 +26,6 @@ make install
 make start
 ```
 
-**Ports already in use**
-
-`make prepare:local` creates `webapp/backend/.env` and `webapp/ml-backend/.env`
-from their `exemple.env` templates. If a port is already taken on your machine
-(for example 5432 by a local PostgreSQL), change it there before `make start`:
-
-| Variable | File | Default | Service |
-| --- | --- | --- | --- |
-| `API_PORT` | `webapp/backend/.env` | 8000 | Backend API |
-| `DB_PORT` | `webapp/backend/.env` | 5432 | PostgreSQL |
-| `S3_PORT` | `webapp/backend/.env` | 8333 | SeaweedFS (S3 storage) |
-| `ADMINER_PORT` | `webapp/backend/.env` | 8080 | Adminer (database UI) |
-| `ML_PORT` | `webapp/ml-backend/.env` | 8001 | ML backend |
-
-Only the port on your machine changes; the containers still talk to each other
-on their internal ports. If you change `API_PORT`, start the frontend with
-`API_PROXY_TARGET=http://127.0.0.1:<API_PORT>` so its dev server can reach the
-backend. If you change `ML_PORT`, update `MODEL_BACKEND_URL` in
-`webapp/backend/.env` as well.
-
 ## Architecture
 
 Manuscript AI has three services: a React/TypeScript frontend, a FastAPI backend
@@ -72,7 +52,8 @@ The code is organized as follows:
 ```
 
 ## ML Models
-An overview of the used ML Models can be seen here: [Leaderboard](./ml-models/reports/leaderboard.md)
+
+[ML experiments](./ml-models/readme.md) · [Leaderboard](./ml-models/reports/leaderboard.md)
 
 
 ## Further reading

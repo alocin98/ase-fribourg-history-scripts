@@ -22,7 +22,6 @@ class Prediction:
     text: str
     lines: list[PredLine] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
-    language: str | None = None
     extra: dict = field(default_factory=dict)
 
 
@@ -41,7 +40,6 @@ class System:
 SYSTEMS = {
     "trocr": System("TrOCR", "trocr.TrOCR"),
     "mccatmus": System("McCATMuS", "mccatmus.McCATMuS"),
-    "lid-mccatmus": System("Language detection A", "mccatmus.McCATMuS", {"max_lines": 10}),
     "ppocrv6": System("PP-OCRv6 medium", "ppocrv6.PPOCRv6"),
     "ppocrv6-ft": System(
         "PP-OCRv6 medium fine-tuned",
