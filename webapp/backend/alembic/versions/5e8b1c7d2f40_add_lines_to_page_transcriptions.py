@@ -31,7 +31,7 @@ def upgrade() -> None:
     op.add_column(
         "page_transcriptions", sa.Column("image_height", sa.Integer(), nullable=True)
     )
-    # Une seule transcription par page : on garde la plus récente avant la contrainte.
+    # One transcription per page: keep the most recent one before adding the constraint.
     op.execute(
         """
         DELETE FROM page_transcriptions AS older

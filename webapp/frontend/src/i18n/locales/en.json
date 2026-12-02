@@ -250,6 +250,7 @@
     "deleteFailed": "This document could not be deleted.",
     "transcriptionFailed": "The transcription could not be retrieved.",
     "documentTranscriptionFailed": "Some pages could not be transcribed. Try again to retry them.",
+    "transcriptionJobNotFound": "This transcription is no longer available. Start it again.",
     "exportPdfFailed": "Could not export the PDF. Please try again later.",
     "shareFailed": "Could not share this document.",
     "shareLoadFailed": "Could not load shares.",

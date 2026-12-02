@@ -352,14 +352,12 @@ async def get_transcription_job_status(
 ):
     job = await transcription_service.get_job(job_id=job_id)
 
-    if job is None:
+    # A job of a document the user cannot access is reported as missing, so the
+    # response does not reveal whether the job ID exists.
+    role = None
+    if job is not None:
+        role = await document_service.get_access_role(job.document_id, current_user.id)
+    if job is None or role is None:
         raise HTTPException(status_code=404, detail="Transcription job not found")
-
-    role = await document_service.get_access_role(job.document_id, current_user.id)
-    if role is None:
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have access to this document",
-        )
 
     return TranscriptionResponse(job_id=job.id, status=job.status)

@@ -250,6 +250,7 @@
     "deleteFailed": "Impossible de supprimer ce document.",
     "transcriptionFailed": "La transcription n’a pas pu être obtenue.",
     "documentTranscriptionFailed": "Certaines pages n'ont pas pu être transcrites. Relancez pour les reprendre.",
+    "transcriptionJobNotFound": "Cette transcription n’est plus disponible. Relancez-la.",
     "exportPdfFailed": "Impossible d’exporter le PDF. Réessayez plus tard.",
     "shareFailed": "Impossible de partager ce document.",
     "shareLoadFailed": "Impossible de charger les partages.",
