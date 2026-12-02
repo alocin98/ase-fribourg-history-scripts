@@ -67,6 +67,17 @@ class TranscriptionService:
             user_id=user_id,
         )
 
+    async def get_active_document_jobs(
+        self, document_id: UUID
+    ) -> list[TranscriptionJob]:
+        return await self.repository.get_active_transcription_jobs(document_id)
+
+    async def fail_unfinished_jobs(self) -> int:
+        """Marque en échec les jobs qu'aucun worker ne terminera plus."""
+        count = await self.repository.fail_unfinished_transcription_jobs()
+        await self.repository.commit()
+        return count
+
     async def get_worker_job(self, job_id: UUID) -> TranscriptionJob | None:
         return await self.repository.get_transcription_job_by_id(job_id)
 

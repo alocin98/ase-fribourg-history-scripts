@@ -129,5 +129,24 @@ async def test_set_share_returns_user_name():
     repository.commit.assert_awaited_once()
 
 
+async def test_delete_page_commits_and_returns_image_key():
+    page = SimpleNamespace(image_key="document/pages/page.png")
+    repository = SimpleNamespace(
+        get_page_by_id=AsyncMock(return_value=page),
+        delete_page=AsyncMock(),
+        commit=AsyncMock(),
+    )
+
+    result = await DocumentService(repository).delete_page(
+        document_id=uuid4(),
+        page_id=uuid4(),
+        user_id=uuid4(),
+    )
+
+    assert result == page.image_key
+    repository.delete_page.assert_awaited_once_with(page)
+    repository.commit.assert_awaited_once()
+
+
 def test_document_share_roles_are_restricted():
     assert {role.value for role in DocumentShareRole} == {"viewer", "editor"}

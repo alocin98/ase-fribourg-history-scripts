@@ -34,6 +34,12 @@ jobs:
             webapp/backend/requirements.txt
             webapp/backend/requirements-dev.txt
 
+      # pyvips (IIIF routes) needs the native libvips library, as in the Dockerfile.
+      - name: Install libvips
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvips42t64
+
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 

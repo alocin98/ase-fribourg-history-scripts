@@ -14,6 +14,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import Response, StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
@@ -23,6 +24,7 @@ from app.api.dependencies.injection import (
     TranscriptionServiceDep,
     UserServiceDep,
 )
+from app.api.dependencies.image_files import upload_single_image
 from app.api.dependencies.pdf import build_document_pdf
 from app.api.dependencies.pdf_files import extract_and_upload_pdf_pages
 from app.api.dependencies.zip_files import extract_and_upload_pages
@@ -43,7 +45,7 @@ from app.infrastructure.storage.s3 import (
     delete_prefix,
     download_file,
 )
-from app.models.documents import DocumentAccessRole, DocumentShareRole
+from app.models.documents import Document, DocumentAccessRole, DocumentShareRole
 from app.models.user import User
 from app.services.documents import DocumentService
 
@@ -110,7 +112,7 @@ async def create_document(
     response_model=DocumentUploadResponse,
     dependencies=[Security(csrf_header)],
     name="upload_files_to_document",
-    description="Upload a ZIP of images or a PDF to an existing document.",
+    description="Upload a ZIP, PDF, or single JPG/PNG image to an existing document.",
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_files_to_document(
@@ -127,38 +129,42 @@ async def upload_files_to_document(
         current_user.id,
         DocumentAccessRole.EDITOR,
     )
-    document = await service.require_access(
-        document_id,
-        current_user.id,
-        DocumentAccessRole.EDITOR,
-    )
-    if document is None:
-        raise HTTPException(status_code=403, detail="Editor access required")
-
     try:
         filename = file.filename or ""
         suffix = filename.rsplit(".", maxsplit=1)[-1].lower() if "." in filename else ""
-        if suffix not in {"zip", "pdf"}:
+        if suffix not in {"zip", "pdf", "jpg", "jpeg", "png"}:
             raise HTTPException(
-                status_code=400, detail="Only ZIP and PDF files are accepted"
+                status_code=400,
+                detail="Only ZIP, PDF, JPG, and PNG files are accepted",
             )
 
-        existing_pages = await service.list_all_pages(document_id, current_user.id)
-        first_page_number = (
-            max(
-                (page.page_number for page in existing_pages),
-                default=0,
-            )
-            + 1
-        )
         if suffix == "zip":
-            pages = await extract_and_upload_pages(file, document_id, first_page_number)
+            pages = await extract_and_upload_pages(file, document_id)
+        elif suffix == "pdf":
+            pages = await extract_and_upload_pdf_pages(file, document_id)
         else:
-            pages = await extract_and_upload_pdf_pages(
-                file, document_id, first_page_number
+            pages = [await upload_single_image(file, document_id)]
+
+        # Serialize page numbering across workers without holding a lock during upload.
+        locked_id = await session.scalar(
+            select(Document.id).where(Document.id == document_id).with_for_update()
+        )
+        if locked_id is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        if (
+            await service.require_access(
+                document_id, current_user.id, DocumentAccessRole.EDITOR
             )
+            is None
+        ):
+            raise HTTPException(status_code=403, detail="Editor access required")
+
+        existing_pages = await service.list_all_pages(document_id, current_user.id)
+        last_page_number = max((page.page_number for page in existing_pages), default=0)
+        for page_number, page in enumerate(pages, start=last_page_number + 1):
+            page["page_number"] = page_number
         await service.create_pages(document_id=document_id, pages=pages)
-        return DocumentUploadResponse(id=document.id)
+        return DocumentUploadResponse(id=document_id)
     except HTTPException:
         await session.rollback()
         for page in pages:
@@ -201,6 +207,33 @@ async def delete_document(
     if not await service.delete(document_id, current_user.id):
         raise HTTPException(status_code=403, detail="Owner access required")
     await delete_prefix(f"{document_id}/")
+
+
+@router.delete(
+    "/{document_id}/pages/{page_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Security(csrf_header)],
+)
+async def delete_document_page(
+    document_id: UUID,
+    page_id: UUID,
+    service: DocumentServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> None:
+    await require_document_access(
+        service,
+        document_id,
+        current_user.id,
+        DocumentAccessRole.EDITOR,
+    )
+    image_key = await service.delete_page(
+        document_id=document_id,
+        page_id=page_id,
+        user_id=current_user.id,
+    )
+    if image_key is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    await delete_file(image_key)
 
 
 @router.get(

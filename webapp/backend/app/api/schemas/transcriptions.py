@@ -9,9 +9,16 @@ class TranscriptionResponse(BaseModel):
     status: str
 
 
+class ActiveTranscriptionJob(BaseModel):
+    job_id: UUID
+    status: str
+    # None pour un job qui transcrit tout le document.
+    page_id: UUID | None
+
+
 class TranscriptionWord(BaseModel):
     text: str
-    # Moyenne des probabilités des tokens du mot, entre 0 et 1.
+    # Moyenne des probabilités des caractères du mot, entre 0 et 1.
     confidence: float
 
 
@@ -20,7 +27,7 @@ class TranscriptionLine(BaseModel):
     text: str
     # [gauche, haut, droite, bas] en pixels de l'image vue par le modèle.
     bbox: tuple[int, int, int, int] | None = None
-    # Moyenne des probabilités des tokens de la ligne, entre 0 et 1.
+    # Moyenne des probabilités des caractères de la ligne, entre 0 et 1.
     confidence: float | None = None
     words: list[TranscriptionWord] = []
 

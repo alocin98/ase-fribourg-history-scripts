@@ -2,8 +2,8 @@ import type { PageTranscription, TranscriptionLine } from '../../api/transcripti
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'unknown'
 
-// Confiance d'une ligne, en % arrondi : moyenne des probabilités p que TrOCR donne
-// à chacun des tokens qu'il a choisis.
+// Confiance d'une ligne, en % arrondi : moyenne des probabilités p que PP-OCRv6 donne
+// à chacun des caractères qu'il a choisis.
 export function confidencePercent(confidence: number): number {
   return Math.round(Math.min(1, Math.max(0, confidence)) * 100)
 }
