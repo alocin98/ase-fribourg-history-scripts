@@ -3,16 +3,18 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.models.transcriptions import TranscriptionJobStatus
+
 
 class TranscriptionResponse(BaseModel):
     job_id: UUID
-    status: str
+    status: TranscriptionJobStatus
 
 
 class ActiveTranscriptionJob(BaseModel):
     job_id: UUID
-    status: str
-    # None pour un job qui transcrit tout le document.
+    status: TranscriptionJobStatus
+    # None for a job that transcribes the whole document.
     page_id: UUID | None
 
 

@@ -6,23 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.documents import Document, DocumentShare, Page
 from app.models.transcriptions import (
+    ACTIVE_JOB_STATUSES,
     PageTranscription,
     TranscriptionEntities,
     TranscriptionJob,
-)
-
-
-class TranscriptionJobStatus:
-    QUEUED = "queued"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
-    FAILED = "failed"
-
-
-# Un job dans l'un de ces états n'est pas encore terminé.
-ACTIVE_JOB_STATUSES = (
-    TranscriptionJobStatus.QUEUED,
-    TranscriptionJobStatus.IN_PROGRESS,
+    TranscriptionJobStatus,
 )
 
 

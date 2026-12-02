@@ -1,12 +1,27 @@
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import ForeignKey, Index, String, func
+from sqlalchemy import Enum, ForeignKey, Index, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
+
+
+class TranscriptionJobStatus(StrEnum):
+    QUEUED = "queued"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+# A job in one of these states has not finished yet.
+ACTIVE_JOB_STATUSES = (
+    TranscriptionJobStatus.QUEUED,
+    TranscriptionJobStatus.IN_PROGRESS,
+)
 
 
 class TranscriptionJob(Base):
@@ -34,7 +49,17 @@ class TranscriptionJob(Base):
         PostgreSQLUUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
     )
-    status: Mapped[str] = mapped_column(String(20), default="queued")
+    # Stored as VARCHAR(20) (native_enum=False), so the column type is unchanged.
+    status: Mapped[TranscriptionJobStatus] = mapped_column(
+        Enum(
+            TranscriptionJobStatus,
+            name="transcription_job_status",
+            native_enum=False,
+            length=20,
+            values_callable=lambda statuses: [status.value for status in statuses],
+        ),
+        default=TranscriptionJobStatus.QUEUED,
+    )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
