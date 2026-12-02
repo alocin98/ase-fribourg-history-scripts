@@ -14,6 +14,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import Response, StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
@@ -43,7 +44,7 @@ from app.infrastructure.storage.s3 import (
     delete_prefix,
     download_file,
 )
-from app.models.documents import DocumentAccessRole, DocumentShareRole
+from app.models.documents import Document, DocumentAccessRole, DocumentShareRole
 from app.models.user import User
 from app.services.documents import DocumentService
 
@@ -127,14 +128,6 @@ async def upload_files_to_document(
         current_user.id,
         DocumentAccessRole.EDITOR,
     )
-    document = await service.require_access(
-        document_id,
-        current_user.id,
-        DocumentAccessRole.EDITOR,
-    )
-    if document is None:
-        raise HTTPException(status_code=403, detail="Editor access required")
-
     try:
         filename = file.filename or ""
         suffix = filename.rsplit(".", maxsplit=1)[-1].lower() if "." in filename else ""
@@ -143,22 +136,31 @@ async def upload_files_to_document(
                 status_code=400, detail="Only ZIP and PDF files are accepted"
             )
 
-        existing_pages = await service.list_all_pages(document_id, current_user.id)
-        first_page_number = (
-            max(
-                (page.page_number for page in existing_pages),
-                default=0,
-            )
-            + 1
-        )
         if suffix == "zip":
-            pages = await extract_and_upload_pages(file, document_id, first_page_number)
+            pages = await extract_and_upload_pages(file, document_id)
         else:
-            pages = await extract_and_upload_pdf_pages(
-                file, document_id, first_page_number
+            pages = await extract_and_upload_pdf_pages(file, document_id)
+
+        # Serialize page numbering across workers without holding a lock during upload.
+        locked_id = await session.scalar(
+            select(Document.id).where(Document.id == document_id).with_for_update()
+        )
+        if locked_id is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        if (
+            await service.require_access(
+                document_id, current_user.id, DocumentAccessRole.EDITOR
             )
+            is None
+        ):
+            raise HTTPException(status_code=403, detail="Editor access required")
+
+        existing_pages = await service.list_all_pages(document_id, current_user.id)
+        last_page_number = max((page.page_number for page in existing_pages), default=0)
+        for page_number, page in enumerate(pages, start=last_page_number + 1):
+            page["page_number"] = page_number
         await service.create_pages(document_id=document_id, pages=pages)
-        return DocumentUploadResponse(id=document.id)
+        return DocumentUploadResponse(id=document_id)
     except HTTPException:
         await session.rollback()
         for page in pages:

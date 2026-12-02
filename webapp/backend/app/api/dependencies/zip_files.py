@@ -1,7 +1,7 @@
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image
@@ -57,14 +57,18 @@ async def extract_and_upload_pages(
                 raise HTTPException(status_code=400, detail="Too many files in ZIP")
 
             image_members = []
+            declared_size = 0
             for member in members:
                 safe_path = _safe_zip_path(member.filename)
                 if safe_path.suffix.lower() not in ALLOWED_IMAGE_EXTENSIONS:
                     raise HTTPException(
                         status_code=400, detail="ZIP contains a non-image file"
                     )
-                if member.file_size > settings.MAX_UPLOAD_SIZE:
-                    raise HTTPException(status_code=413, detail="An image is too large")
+                declared_size += member.file_size
+                if declared_size > settings.MAX_UPLOAD_SIZE:
+                    raise HTTPException(
+                        status_code=413, detail="Uncompressed ZIP is too large"
+                    )
                 image_members.append((member, safe_path))
 
             if not image_members:
@@ -74,6 +78,7 @@ async def extract_and_upload_pages(
 
             pages = []
             uploaded_keys = []
+            extracted_size = 0
             try:
                 for page_number, (member, safe_path) in enumerate(
                     image_members, start=first_page_number
@@ -86,12 +91,19 @@ async def extract_and_upload_pages(
                         image_path.open("wb") as target,
                     ):
                         while chunk := source.read(1024 * 1024):
+                            extracted_size += len(chunk)
+                            if extracted_size > settings.MAX_UPLOAD_SIZE:
+                                raise HTTPException(
+                                    status_code=413,
+                                    detail="Uncompressed ZIP is too large",
+                                )
                             target.write(chunk)
                     with Image.open(image_path) as image:
                         width, height = image.size
-                    image_key = f"{document_id}/pages/{image_path.name}"
+                    image_key = f"{document_id}/pages/{uuid4()}{image_path.suffix}"
                     uploaded_keys.append(image_key)
                     await upload_file(str(image_path), image_key)
+                    image_path.unlink()
                     pages.append(
                         {
                             "page_number": page_number,

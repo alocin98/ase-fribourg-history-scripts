@@ -1,4 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, Security, status
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    Security,
+    status,
+)
+from sqlalchemy import case, delete, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_session
@@ -7,11 +20,54 @@ from app.api.schemas.user import CSRFTokenResponse, UserLogin, UserRead
 from app.core.config import settings
 from app.core.security import create_csrf_token, verify_password
 from app.infrastructure.database.session import get_db
-from app.models.sessions import AuthSession
+from app.models.sessions import AuthSession, LoginThrottle
 from app.repositories.sessions import SessionRepository
 from app.repositories.user import UserRepository
 
 router = APIRouter(tags=["auth"])
+
+
+LOGIN_WINDOW = timedelta(minutes=15)
+
+
+async def _check_login_limit(session: AsyncSession, ip: str, email: str) -> None:
+    now = datetime.now(UTC)
+    for identity, limit in ((f"ip:{ip}", 50), (f"email:{email.casefold()}", 10)):
+        key = sha256(identity.encode()).hexdigest()
+        attempt = insert(LoginThrottle).values(
+            key=key, attempts=1, expires_at=now + LOGIN_WINDOW
+        )
+        expired = LoginThrottle.expires_at <= now
+        attempt = attempt.on_conflict_do_update(
+            index_elements=[LoginThrottle.key],
+            set_={
+                "attempts": case((expired, 1), else_=LoginThrottle.attempts + 1),
+                "expires_at": case(
+                    (expired, attempt.excluded.expires_at),
+                    else_=LoginThrottle.expires_at,
+                ),
+            },
+            where=or_(expired, LoginThrottle.attempts < limit),
+        ).returning(LoginThrottle.attempts)
+        allowed = await session.scalar(attempt) is not None
+        if not allowed:
+            break
+
+    expired_keys = (
+        select(LoginThrottle.key)
+        .where(LoginThrottle.expires_at <= now)
+        .limit(100)
+        .with_for_update(skip_locked=True)
+    )
+    await session.execute(
+        delete(LoginThrottle).where(LoginThrottle.key.in_(expired_keys))
+    )
+    await session.commit()
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Try again later.",
+        )
 
 
 async def _authenticate(email: str, password: str, session: AsyncSession):
@@ -52,9 +108,12 @@ async def _authenticate(email: str, password: str, session: AsyncSession):
 )
 async def login(
     data: UserLogin,
+    request: Request,
     response: Response,
     session: AsyncSession = Depends(get_db),
 ):
+    ip = request.client.host if request.client else "unknown"
+    await _check_login_limit(session, ip, data.email)
     user = await _authenticate(data.email, data.password, session)
 
     session_repository = SessionRepository(session)
