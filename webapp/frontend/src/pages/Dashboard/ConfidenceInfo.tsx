@@ -9,7 +9,7 @@ const bands: { level: ConfidenceLevel; key: 'bandHigh' | 'bandMedium' | 'bandLow
   { level: 'low', key: 'bandLow' },
 ]
 
-// Bouton ⓘ : explique comment la confiance est calculée et où passent les couleurs.
+// The ⓘ button explains how confidence is calculated and where the colors change.
 export default function ConfidenceInfo() {
   const { t } = useTranslation()
   const id = useId()

@@ -5,7 +5,7 @@
 @source "./auth";
 @source "./App.tsx";
 
-/* Palette de l'application. Les pages utilisent surtout les classes Tailwind. */
+/* App color palette. Pages primarily use Tailwind classes. */
 @theme {
   --font-sans: 'Segoe UI', 'Trebuchet MS', sans-serif;
   --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
@@ -75,7 +75,7 @@
     outline-offset: 2px;
   }
 
-  /* Neutralise le fond jaune de l'autofill navigateur. */
+  /* Override the browser's yellow autofill background. */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,

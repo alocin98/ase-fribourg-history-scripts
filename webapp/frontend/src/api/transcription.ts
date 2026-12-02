@@ -1,12 +1,12 @@
-// Transcription d'une page : le texte déjà enregistré est lu tout de suite.
-// Sinon un job est lancé, puis relu en long polling jusqu'au résultat. Les jobs
-// restent sur le serveur : après un rechargement, getActiveJobs permet de les suivre.
+// Return a saved page transcription immediately when available.
+// Otherwise, start a job and long-poll for the result. Jobs stay on the
+// server, so getActiveJobs can resume tracking after a reload.
 
 import { ApiError, ensureCsrf, request } from './client'
 
 const POLL_INTERVAL_MS = 10000
 const POLL_TIMEOUT_MS = 3 * 60 * 10000
-// Une page prend quelques dizaines de secondes sur CPU ; marge large par page.
+// A page takes tens of seconds on CPU. Allow plenty of time per page.
 const PAGE_TIMEOUT_MS = 2 * 60 * 1000
 const PENDING_STATUSES = new Set([
   'created',
@@ -45,12 +45,12 @@ async function readJob(jobId: string, signal?: AbortSignal): Promise<Transcripti
   }
 }
 
-// Rectangle en pixels de l'image d'origine : [gauche, haut, droite, bas].
+// Bounding box in original image pixels, ordered [left, top, right, bottom].
 export type BBox = [number, number, number, number]
 
 export type TranscriptionWord = {
   text: string
-  // Moyenne des probabilités des caractères du mot, entre 0 et 1.
+  // Mean probability of the word's characters, between 0 and 1.
   confidence: number
 }
 
@@ -58,9 +58,9 @@ export type TranscriptionLine = {
   index: number
   text: string
   bbox: BBox | null
-  // Entre 0 et 1, null si le modèle ne l'a pas fournie.
+  // Between 0 and 1, or null if the model omitted it.
   confidence: number | null
-  // Vide si le modèle n'a pas fourni le détail par mot.
+  // Empty if the model omitted per-word data.
   words: TranscriptionWord[]
 }
 
@@ -69,7 +69,7 @@ export type EntityLabel = 'person' | 'date' | 'location'
 export type RecognizedEntity = {
   text: string
   label: EntityLabel
-  // Positions dans le texte complet de la page.
+  // Offsets within the full page text.
   start: number
   end: number
   score: number | null
@@ -89,9 +89,9 @@ export type PageTranscription = {
   text: string
   lines: TranscriptionLine[]
   imageSize: [number, number] | null
-  // Faux pour une ancienne transcription (texte seul) : elle reste à refaire.
+  // False for old text-only transcriptions, which need to be redone.
   complete: boolean
-  // Entités trouvées avec la transcription, null si elles restent à chercher.
+  // Entities found in the transcription, or null if detection is still needed.
   entities: RecognizedEntity[] | null
 }
 
@@ -111,13 +111,13 @@ export async function getEntitySummary(
   return request<EntitySummary>(`/transcriptions/entities/summary?${params}`, { signal })
 }
 
-// Réponse du backend (schéma PageTranscriptionRead).
+// Backend response as defined by PageTranscriptionRead.
 type PageTranscriptionResponse = {
-  // null pour une ancienne transcription (texte seul).
+  // null for an old text-only transcription.
   lines?: TranscriptionLine[] | null
   image_width?: number | null
   image_height?: number | null
-  // null tant que les entités n'ont pas été cherchées.
+  // null until entity detection has run.
   entities?: RecognizedEntity[] | null
 }
 
@@ -134,7 +134,7 @@ function readText(payload: unknown): string | null {
   return null
 }
 
-// Le texte lu par readText, plus les lignes et la taille de l'image si elles existent.
+// Text returned by readText, with line data and image dimensions when available.
 function readTranscription(payload: unknown): PageTranscription | null {
   const text = readText(payload)
   if (text === null) return null
@@ -169,7 +169,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-// null : pas encore de transcription. Une chaîne vide reste une transcription.
+// null means the page has no transcription yet. An empty string is a valid transcription.
 export async function getPageTranscription(
   documentId: string,
   pageId: string,
@@ -188,14 +188,14 @@ export async function getPageTranscription(
   }
 }
 
-// Job encore en attente ou en cours sur le serveur (page_id null : tout le document).
+// Job queued or running on the server. A null page_id means the whole document.
 export type ActiveTranscriptionJob = {
   job_id: string
   status: string
   page_id: string | null
 }
 
-// Les jobs du document qui ne sont pas terminés, pour les suivre après un rechargement.
+// Unfinished document jobs that can be tracked after a reload.
 export async function getActiveJobs(
   documentId: string,
   signal?: AbortSignal,
@@ -217,7 +217,7 @@ async function startJob(path: string, signal?: AbortSignal): Promise<string> {
   return job.job_id
 }
 
-// Lance la transcription d'une page et renvoie l'identifiant du job.
+// Start transcribing one page and return the job ID.
 export function startPageTranscription(
   documentId: string,
   pageId: string,
@@ -226,7 +226,7 @@ export function startPageTranscription(
   return startJob(`/transcriptions/document/${documentId}/pages/${pageId}`, signal)
 }
 
-// Lance la transcription des pages restantes du document et renvoie l'identifiant du job.
+// Start transcribing the remaining pages of the document and return the job ID.
 export function startDocumentTranscription(
   documentId: string,
   signal?: AbortSignal,
@@ -234,7 +234,7 @@ export function startDocumentTranscription(
   return startJob(`/transcriptions/document/${documentId}`, signal)
 }
 
-// Attend que le job de la page se termine, puis renvoie le texte enregistré pour la page.
+// Wait for the page job to finish, then return the saved page text.
 export async function waitForPageTranscription(
   documentId: string,
   pageId: string,
@@ -260,8 +260,8 @@ export async function waitForPageTranscription(
   throw new DOMException('Aborted', 'AbortError')
 }
 
-// Attend que le job du document se termine.
-// onTick est appelé à chaque relecture du job, pour relire les pages déjà terminées.
+// Wait for the document job to finish.
+// Call onTick after each job poll so completed pages can be refreshed.
 export async function waitForDocumentTranscription(
   jobId: string,
   pageCount: number,
@@ -284,7 +284,7 @@ export async function waitForDocumentTranscription(
   throw new DOMException('Aborted', 'AbortError')
 }
 
-// Lance la transcription de la page et attend le texte enregistré.
+// Start transcribing the page and wait for the saved text.
 export async function transcribePage(
   documentId: string,
   pageId: string,
@@ -294,7 +294,7 @@ export async function transcribePage(
   return waitForPageTranscription(documentId, pageId, jobId, signal)
 }
 
-// Transcrit toutes les pages qui n'ont pas encore de transcription complète.
+// Transcribe all pages without a complete transcription.
 export async function transcribeDocument(
   documentId: string,
   pageCount: number,
@@ -305,14 +305,14 @@ export async function transcribeDocument(
   return waitForDocumentTranscription(jobId, pageCount, signal, onTick)
 }
 
-// Une page du document dont la transcription contient le terme cherché.
+// A document page whose transcription contains the search term.
 export type DocumentSearchHit = {
   page_id: string
   page_number: number
   text_excerpt: string
 }
 
-// Le backend exige au moins 3 caractères (GET /documents/{id}/search?term=...).
+// The backend requires at least three characters (GET /documents/{id}/search?term=...).
 export const SEARCH_MIN_LENGTH = 3
 
 export async function searchDocument(

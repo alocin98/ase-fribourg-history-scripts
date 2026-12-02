@@ -1,4 +1,4 @@
-// Page /login : email et mot de passe, puis redirection vers le compte.
+// The /login page accepts an email and password, then redirects to the account.
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +31,7 @@ export default function LoginPage() {
   const [error, setError] = useState<ErrorKey | ''>('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Vérifie les champs, ouvre la session, puis affiche la page du compte.
+  // Validate the fields, start a session, and show the account page.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const emailValue = email.trim()

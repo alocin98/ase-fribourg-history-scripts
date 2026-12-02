@@ -1,4 +1,4 @@
-// Page / : accueil avec un vieux livre qui tourne ses pages en fond.
+// The landing page at / shows an old book turning pages in the background.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -22,7 +22,7 @@ export default function WelcomePage() {
   const [isExiting, setIsExiting] = useState(false)
   const nextPath = isSignedIn ? '/app' : '/login'
 
-  // Passe à la page suivante (connexion ou documents) avec un court fondu vers le haut.
+  // Advance to login or documents with a short upward fade.
   const goNext = useCallback(() => {
     if (isExiting) return
     setIsExiting(true)
@@ -30,7 +30,7 @@ export default function WelcomePage() {
     window.setTimeout(() => navigate(nextPath), reduce ? 0 : 550)
   }, [isExiting, navigate, nextPath])
 
-  // Molette, glissé vers le haut sur mobile, ou flèche bas / Page suivante : on avance.
+  // Scroll down, swipe up on mobile, or press Down Arrow or Page Down to advance.
   useEffect(() => {
     let wheelTotal = 0
     let wheelReset = 0
@@ -68,7 +68,7 @@ export default function WelcomePage() {
     }
   }, [goNext])
 
-  // Pas de vidéo qui bouge si l'utilisateur a demandé moins d'animations.
+  // Disable video motion when the user prefers reduced motion.
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) videoRef.current?.pause()
   }, [])
@@ -87,7 +87,7 @@ export default function WelcomePage() {
 
   return (
     <div className="relative isolate flex h-dvh w-full flex-col overflow-hidden bg-[#140f0a] font-sans text-[#f4ead8]">
-      {/* Fond : le livre, assombri à gauche pour que le texte reste lisible. */}
+      {/* Darken the book background on the left to keep the text readable. */}
       <div
         className={`pointer-events-none absolute inset-0 z-0 transition-[transform,opacity] duration-700 ease-in ${isExiting ? 'scale-[1.06] opacity-0' : ''}`}
         aria-hidden="true"

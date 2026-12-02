@@ -1,44 +1,44 @@
 import type { BBox, TranscriptionLine } from '../../api/transcription'
 
-// Mise en page de la transcription d'après la géométrie des lignes sur l'image.
+// Lay out the transcript using line geometry from the image.
 //
-// BLLA découpe souvent une ligne manuscrite en plusieurs fragments, et son ordre de
-// lecture les mélange (fragments d'une même ligne éloignés, pages d'une double page
-// entrecroisées). On reconstruit donc la page : colonnes séparées par une gouttière
-// verticale, puis rangées de fragments qui partagent la même bande horizontale,
-// placées sur une grille commune pour que les colonnes restent alignées.
+// BLLA often splits a handwritten line into several fragments. Its reading order
+// can separate fragments of one line and interleave the two pages of a spread.
+// Reconstruct the page by splitting columns at vertical gutters,
+// grouping fragments into rows by height, and placing them on a shared grid
+// so the columns stay aligned.
 
 export type LayoutFragment = {
   line: TranscriptionLine
-  // Espace laissé avant le fragment, en fraction de la largeur de sa colonne
-  // (0 pour le premier fragment d'une rangée : son retrait est celui de la rangée).
+  // Space before the fragment, as a fraction of the column width.
+  // The first fragment in a row uses 0 because the row supplies its indentation.
   gap: number
 }
 
 export type LayoutRow = {
-  // Numéro de la rangée dans l'ordre de lecture, à partir de 1.
+  // One-based row number in reading order.
   number: number
-  // Rangée de la grille, à partir de 0 ; des rangées vides gardent les blancs de la page.
+  // Zero-based grid row. Empty rows preserve vertical gaps on the page.
   slot: number
-  // Retrait de la rangée depuis le bord gauche de sa colonne, en fraction de sa largeur.
+  // Row indentation from the left edge of its column, as a fraction of column width.
   indent: number
   fragments: LayoutFragment[]
 }
 
 export type LayoutColumn = {
-  // Largeur relative de la colonne (en pixels de l'image).
+  // Relative column width, measured in image pixels.
   width: number
   rows: LayoutRow[]
 }
 
 export type PageLayout = {
   columns: LayoutColumn[]
-  // Nombre de rangées de la grille.
+  // Number of grid rows.
   slots: number
   rowCount: number
-  // Les lignes dans l'ordre de lecture : colonnes, rangées, puis de gauche à droite.
+  // Lines in reading order by column, then row, then left to right.
   ordered: TranscriptionLine[]
-  // Numéro de rangée de chaque ligne, par index de ligne.
+  // Row number for each line, keyed by line index.
   numbers: Record<number, number>
 }
 
@@ -47,20 +47,20 @@ type Box = { line: TranscriptionLine; x0: number; y0: number; x1: number; y1: nu
 type Row = { boxes: Box[]; cy: number }
 
 const COVERAGE_BINS = 512
-// Une gouttière est une bande où au plus 10 % du maximum de lignes passent
-// (au moins une : une ligne mal segmentée qui déborde sur l'autre page est tolérée).
+// A gutter is crossed by at most 10% of the maximum line count, with a minimum
+// allowance of one line for a segmentation error that spills onto the other page.
 const GUTTER_COVERAGE = 0.1
 const MIN_GUTTER_WIDTH = 0.004
 const MIN_COLUMN_BOXES = 2
-// Deux fragments sont sur la même rangée si leurs centres sont à moins d'une
-// demi-interligne. (Le recouvrement des cadres ne suffit pas : le modèle les élargit
-// d'une marge fixe, qui sur une petite image dépasse l'interligne.)
+// Two fragments share a row if their centers are less than half a line apart.
+// Box overlap alone is insufficient because the model adds fixed padding
+// that can exceed the line spacing on a small image.
 const SAME_ROW_DISTANCE = 0.5
-// Entre deux centres voisins, un écart de plus d'un quart de hauteur de cadre est un
-// passage à la ligne suivante, pas un fragment un peu décalé de la même ligne.
+// A gap greater than a quarter of a box height between neighboring centers
+// starts a new row instead of grouping slightly offset fragments together.
 const LINE_JUMP = 0.25
-// Une colonne moins large que cette part de la colonne principale (dates en marge)
-// se cale rangée par rangée sur elle ; une autre page garde son propre interligne.
+// A column narrower than this fraction of the main column (such as marginal dates)
+// aligns row by row with it. A separate page keeps its own line spacing.
 const MARGIN_COLUMN = 0.35
 const MAX_BLANK_ROWS = 3
 const MAX_INDENT = 0.6
@@ -71,15 +71,15 @@ function boxOf(line: TranscriptionLine, bbox: BBox): Box {
   return { line, x0, y0, x1, y1, cy: (y0 + y1) / 2 }
 }
 
-// Médiane basse : pour un nombre pair de valeurs, la plus petite des deux du milieu,
-// pour qu'un grand blanc ne gonfle pas l'interligne d'une page de peu de rangées.
+// Use the lower median, taking the smaller middle value for an even-sized sample,
+// so a large gap on a page with few rows does not inflate the line spacing.
 function lowerMedian(values: number[]): number | null {
   if (values.length === 0) return null
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.floor((sorted.length - 1) / 2)]
 }
 
-// Positions x des gouttières : bandes intérieures que presque aucune ligne ne traverse.
+// Gutter x positions are interior bands crossed by very few lines.
 function gutters(boxes: Box[]): number[] {
   let left = Infinity
   let right = -Infinity
@@ -105,7 +105,7 @@ function gutters(boxes: Box[]): number[] {
     const low = coverage[bin] <= threshold
     if (low && start === null) start = bin
     if (!low && start !== null) {
-      // Seules les bandes entre deux zones de texte comptent, pas les marges.
+      // Count only bands between text regions and skip the outer margins.
       const interior = start > 0
       if (interior && (bin - start) * binWidth >= span * MIN_GUTTER_WIDTH) {
         cuts.push(left + ((start + bin) / 2) * binWidth)
@@ -127,14 +127,14 @@ function splitColumns(boxes: Box[]): Box[][] {
       while (column < cuts.length && center > cuts[column]) column = column + 1
       columns[column].push(box)
     }
-    // Une « colonne » de moins de deux fragments est rattachée à sa voisine.
+    // Merge a column with fewer than two fragments into its neighbor.
     const thin = columns.findIndex((column) => column.length < MIN_COLUMN_BOXES)
     if (thin < 0 || cuts.length === 0) return columns
     cuts.splice(thin < cuts.length ? thin : thin - 1, 1)
   }
 }
 
-// Interligne d'une colonne : écart typique entre deux centres de lignes voisines.
+// Column line spacing is the typical gap between adjacent line centers.
 function lineSpacing(boxes: Box[]): number {
   const height = lowerMedian(boxes.map((box) => box.y1 - box.y0)) ?? 1
   const centers = boxes.map((box) => box.cy).sort((a, b) => a - b)
@@ -153,8 +153,8 @@ function splitRows(boxes: Box[]): Row[] {
   for (const box of sorted) {
     const row = rows[rows.length - 1]
     if (row && Math.abs(box.cy - row.cy) < spacing * SAME_ROW_DISTANCE) {
-      // Le centre de la rangée est la moyenne de ses fragments : il ne glisse pas
-      // d'une ligne à la suivante.
+      // Use the mean fragment center for the row so its center stays stable
+      // as fragments are added.
       const n = row.boxes.length
       row.cy = (row.cy * n + box.cy) / (n + 1)
       row.boxes.push(box)
@@ -166,8 +166,8 @@ function splitRows(boxes: Box[]): Row[] {
   return rows
 }
 
-// Rangées de la grille de la colonne principale, posées l'une après l'autre ; un grand
-// blanc de la page devient au plus MAX_BLANK_ROWS rangées vides.
+// Place the main column's rows in order and represent a large gap
+// with at most MAX_BLANK_ROWS empty grid rows.
 function sequentialSlots(rows: Row[], spacing: number): number[] {
   const slots: number[] = []
   for (let i = 0; i < rows.length; i++) {
@@ -183,8 +183,8 @@ function sequentialSlots(rows: Row[], spacing: number): number[] {
 
 type Anchor = { cy: number; slot: number }
 
-// Rangée (fractionnaire) de la grille à une hauteur de la page, interpolée entre les
-// rangées de la colonne principale ; au-delà, on prolonge avec l'interligne.
+// Map a page height to a fractional grid row by interpolating between
+// main-column rows and using the line spacing beyond them.
 function slotAt(cy: number, anchors: Anchor[], spacing: number): number {
   const first = anchors[0]
   const last = anchors[anchors.length - 1]
@@ -198,7 +198,7 @@ function slotAt(cy: number, anchors: Anchor[], spacing: number): number {
   return last.slot
 }
 
-// Null si aucune ligne n'a de cadre : il n'y a alors pas de page à reconstruire.
+// Return null when no line boxes are available to reconstruct the page.
 export function pageLayout(lines: TranscriptionLine[]): PageLayout | null {
   const boxes: Box[] = []
   const unplaced: TranscriptionLine[] = []
@@ -220,7 +220,7 @@ export function pageLayout(lines: TranscriptionLine[]): PageLayout | null {
       return { left, width: Math.max(1, right - left), rows: splitRows(column) }
     })
 
-  // Interligne de la page : écart médian entre deux rangées voisines d'une colonne.
+  // Page line spacing is the median gap between neighboring rows in a column.
   const steps: number[] = []
   for (const column of columns) {
     for (let i = 1; i < column.rows.length; i++) {
@@ -229,8 +229,8 @@ export function pageLayout(lines: TranscriptionLine[]): PageLayout | null {
   }
   const spacing = Math.max(1, lowerMedian(steps) ?? lineSpacing(boxes))
 
-  // La colonne la plus fournie donne le rythme : ses rangées se suivent, et celles des
-  // autres colonnes (dates en marge, autre page) se calent sur la même hauteur qu'elle.
+  // Lay out the column with the most rows first, then align the other columns
+  // (such as marginal dates or the facing page) by their height on the page.
   let main = columns[0]
   for (const column of columns) if (column.rows.length > main.rows.length) main = column
   const mainSlots = sequentialSlots(main.rows, spacing)
@@ -238,12 +238,12 @@ export function pageLayout(lines: TranscriptionLine[]): PageLayout | null {
   const columnSlots = columns.map((column) => {
     if (column === main) return mainSlots
     if (column.width >= main.width * MARGIN_COLUMN) {
-      // Autre page : son propre rythme, à partir de la hauteur de sa première rangée.
+      // The facing page uses its own line spacing, starting at the height of its first row.
       const start = Math.round(slotAt(column.rows[0].cy, anchors, spacing))
       return sequentialSlots(column.rows, spacing).map((slot) => slot + start)
     }
-    // Colonne en marge : chaque rangée en face de la ligne de même hauteur (les blancs
-    // sont déjà resserrés dans la colonne principale).
+    // Align each marginal row with the main-column line at the same height.
+    // Gaps in the main column have already been compressed.
     const slots: number[] = []
     for (let i = 0; i < column.rows.length; i++) {
       const slot = Math.round(slotAt(column.rows[i].cy, anchors, spacing))
@@ -284,7 +284,7 @@ export function pageLayout(lines: TranscriptionLine[]): PageLayout | null {
     result.push({ width: column.width, rows })
   })
 
-  // Lignes sans cadre (rare) : à la suite de la dernière colonne.
+  // Append lines without boxes (rare) after the last column.
   const last = result[result.length - 1]
   for (const line of unplaced) {
     number = number + 1

@@ -12,7 +12,7 @@ function motionClass(from: string, to: string): string {
   return 'animate-auth-in'
 }
 
-// Reste affiché pendant le passage de connexion à inscription ou vice versa.
+// Stay visible while switching between login and registration.
 export function AuthMotionLayout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -29,7 +29,7 @@ export function AuthMotionLayout() {
     })
   }
 
-  // Molette vers le haut, glissé vers le bas ou flèche haut (hors champ) : retour à l'accueil.
+  // Scroll up, swipe down, or press Up Arrow outside an input to return home.
   useEffect(() => {
     let wheelTotal = 0
     let wheelReset = 0
@@ -42,7 +42,7 @@ export function AuthMotionLayout() {
       setIsExiting(true)
       leaveTimer = window.setTimeout(() => navigate('/'), reduce ? 0 : 450)
     }
-    // Si l'élément sous le curseur peut encore défiler vers le haut, on le laisse faire.
+    // Let the element under the pointer scroll if it can still scroll up.
     const canScrollUp = (target: EventTarget | null) => {
       for (let el = target as HTMLElement | null; el; el = el.parentElement) {
         if (el.scrollTop > 0) return true

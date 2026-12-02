@@ -9,7 +9,7 @@ import type { LineEntity } from './entities'
 type Props = {
   line: Line
   active: boolean
-  // Vrai quand la ligne est activée depuis l'image : on la ramène dans la zone visible.
+  // Scroll the line into view when it was activated from the image.
   reveal: boolean
   onHover: (index: number | null) => void
   onOpen: (index: number) => void
@@ -17,7 +17,7 @@ type Props = {
   entities?: LineEntity[]
 }
 
-// Une ligne de transcription, reliée à son cadre sur l'image au survol ; un clic l'ouvre.
+// Hover to link the transcript line to its image box. Click to open it.
 export default function TranscriptionLine({
   line,
   active,

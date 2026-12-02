@@ -94,7 +94,7 @@ describe('resuming a transcription after a reload', () => {
     const transcription = await waitForPageTranscription('doc', 'page', 'job-1')
 
     expect(transcription).toMatchObject({ text: line.text, complete: true })
-    // Aucun nouveau job n'est lancé : on suit celui qui existe déjà.
+    // Follow the existing job without launching a new one.
     const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
     expect(posts).toEqual([])
   })

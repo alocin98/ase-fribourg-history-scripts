@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     server: {
-      // Redirige les appels /api vers le backend pour éviter les problèmes de CORS en développement.
+      // Proxy /api requests to the backend to avoid CORS issues during development.
       proxy: {
         '/api': {
           target: env.API_PROXY_TARGET ?? 'http://127.0.0.1:8000',

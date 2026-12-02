@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-// Fenêtre modale native qui demande de confirmer une action destructive.
-// Le parent la monte à l'ouverture et la démonte dans `onClose`. Pendant `busy`, elle reste ouverte.
+// Native modal that asks for confirmation before a destructive action.
+// The parent mounts it on open and unmounts it in `onClose`. It stays open while `busy`.
 export default function ConfirmDialog({
   title,
   message,

@@ -46,7 +46,7 @@ function Trash() {
   )
 }
 
-// La modification n'est pas proposée : l'API n'a pas encore de route pour modifier un document.
+// Editing is unavailable until the API provides a document update endpoint.
 export default function DocumentActions({
   id,
   onRemove,

@@ -75,8 +75,8 @@ export default function PageImage({
     let instance: OpenSeadragon.Viewer | null = null
     setImageBounds(null)
 
-    // info.json renvoie une URL backend absolue ; on la réécrit vers le même origin
-    // (proxy Vite) pour que les tuiles envoient bien le cookie de session.
+    // info.json returns an absolute backend URL. Rewrite it to the current origin
+    // through the Vite proxy so tile requests include the session cookie.
     const sameOriginId = new URL(tileSource.replace(/\/info\.json$/i, ''), window.location.origin)
       .href
 

@@ -60,15 +60,15 @@ import {
 import { entitiesByLine } from './entities'
 import { pageLayout } from './pageLayout'
 
-// Délai minimal entre deux relectures des pages pendant la transcription du document.
+// Minimum delay between page refreshes during document transcription.
 const REFRESH_INTERVAL_MS = 3000
-// Relecture des pages pendant la transcription du document, pour la barre de progression.
+// Refresh pages during document transcription to update the progress bar.
 const PROGRESS_REFRESH_MS = 4000
 
 const SHOW_ENTITIES_KEY = 'ase_show_entities'
 
-// Une page reste à transcrire sans transcription, avec une ancienne (texte seul),
-// ou tant que ses entités n'ont pas été trouvées.
+// A page still needs processing if its transcription is missing, is text-only,
+// or is missing entity detection results.
 function withId(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids : [...ids, id]
 }
@@ -98,18 +98,18 @@ type EntityInfoState = {
   result: EntitySummary | null
 }
 
-// Trois colonnes : noms des images, image choisie, transcription.
+// Three columns show image names, the selected image, and its transcription.
 export default function DocumentOverviewPage() {
   const { t, i18n } = useTranslation()
   const { documentId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const fileInput = useRef<HTMLInputElement>(null)
-  // undefined : en chargement, null : introuvable.
+  // undefined while loading, null if the document was not found.
   const [document, setDocument] = useState<StoredDocument | null | undefined>(undefined)
   const [pages, setPages] = useState<DocumentPage[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Ligne mise en avant depuis la recherche (sur image + texte).
+  // Line highlighted from search results in both the image and the transcript.
   const [focus, setFocus] = useState<{ pageId: string; index: number } | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const [file, setFile] = useState<File | null>(null)
@@ -120,7 +120,7 @@ export default function DocumentOverviewPage() {
   const [isExporting, setIsExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
   const [isShareOpen, setIsShareOpen] = useState(false)
-  // undefined : pas encore lue, null : aucune transcription, objet : transcription enregistrée.
+  // undefined before loading, null for no transcription, or the saved transcription object.
   const [texts, setTexts] = useState<Record<string, PageTranscription | null>>({})
   const [showEntities, setShowEntities] = useState(
     () => localStorage.getItem(SHOW_ENTITIES_KEY) === 'true',
@@ -128,25 +128,25 @@ export default function DocumentOverviewPage() {
   const [entityInfo, setEntityInfo] = useState<EntityInfoState | null>(null)
   const entityInfoCache = useRef(new Map<string, EntitySummary>())
   const entityInfoAbort = useRef<AbortController | null>(null)
-  // Ligne survolée (et d'où vient le survol) ou ouverte dans la fenêtre, pour une page donnée.
+  // Hovered line and hover source, or the line open in the dialog, for a given page.
   const [hover, setHover] = useState<{
     pageId: string
     index: number
     from: 'text' | 'image'
   } | null>(null)
   const [opened, setOpened] = useState<{ pageId: string; index: number } | null>(null)
-  // Pages dont la transcription est en cours ou a échoué. Chaque page a son propre suivi :
-  // lancer une page n'arrête pas de suivre les autres.
+  // Track running and failed transcriptions separately for each page.
+  // Starting a page keeps tracking active for the others.
   const [pendingIds, setPendingIds] = useState<string[]>([])
   const [failedIds, setFailedIds] = useState<string[]>([])
   // Failed pages whose job no longer exists (or is no longer accessible).
   const [lostJobIds, setLostJobIds] = useState<string[]>([])
   const pollAborts = useRef(new Map<string, AbortController>())
-  // Transcription des pages restantes : pages attendues par le job en cours.
+  // Remaining pages the current document job is expected to transcribe.
   const [documentJob, setDocumentJob] = useState<{ pageIds: string[] } | null>(null)
   const [documentJobError, setDocumentJobError] = useState<'failed' | 'notFound' | null>(null)
   const documentAbort = useRef<AbortController | null>(null)
-  // Dernières versions des fonctions de suivi, pour les appeler depuis le chargement.
+  // Keep the latest tracking callbacks available to the loading code.
   const followers = useRef<{
     page: (pageId: string, wait: (signal: AbortSignal) => Promise<PageTranscription>) => void
     document: (
@@ -191,7 +191,7 @@ export default function DocumentOverviewPage() {
             ? pageFromUrl
             : (items[0]?.id ?? null)
         setSelectedId(initial)
-        // Après un rechargement, reprendre le suivi des transcriptions encore en cours.
+        // Resume tracking in-progress transcriptions after a reload.
         const jobs = await getActiveJobs(found.id).catch(() => [])
         if (cancelled) return
         for (const job of jobs) {
@@ -220,7 +220,7 @@ export default function DocumentOverviewPage() {
     }
   }, [documentId])
 
-  // Ouvre la page et la ligne demandées par la recherche (?page=&line=).
+  // Open the page and line requested by search (?page=&line=).
   useEffect(() => {
     const pageId = searchParams.get('page')
     const lineRaw = searchParams.get('line')
@@ -232,7 +232,7 @@ export default function DocumentOverviewPage() {
     if (Number.isFinite(index)) setFocus({ pageId, index })
   }, [searchParams, pages])
 
-  // Au retour sur une image, afficher la transcription déjà enregistrée.
+  // Show the saved transcription when returning to an image.
   useEffect(() => {
     if (!selectedId) return
     const pageId = selectedId
@@ -255,7 +255,7 @@ export default function DocumentOverviewPage() {
     }
   }, [documentId, selectedId])
 
-  // Les transcriptions de toutes les pages, pour noter chacune dans la liste des images.
+  // Load all page transcriptions to calculate their ratings in the image list.
   useEffect(() => {
     let cancelled = false
     for (const page of pages) {
@@ -300,7 +300,7 @@ export default function DocumentOverviewPage() {
       })
   }
 
-  // line-clamp masque la hauteur réelle : on mesure une copie sans limite.
+  // Measure an unclamped copy to get the full height hidden by line-clamp.
   useLayoutEffect(() => {
     const node = descriptionRef.current
     if (!node || descriptionOpen) return
@@ -369,8 +369,8 @@ export default function DocumentOverviewPage() {
     }
   }
 
-  // Suit le job d'une page (lancé à l'instant ou retrouvé après un rechargement)
-  // jusqu'à son texte, en affichant la page comme « en cours » pendant ce temps.
+  // Track a newly started or resumed page job until its text is available.
+  // Show the page as in progress in the meantime.
   const followPageJob = async (
     pageId: string,
     wait: (signal: AbortSignal) => Promise<PageTranscription>,
@@ -406,7 +406,7 @@ export default function DocumentOverviewPage() {
     await followPageJob(pageId, (signal) => transcribePage(documentId, pageId, signal))
   }
 
-  // Relit les pages données une par une et remplace leur transcription quand elle existe.
+  // Refresh pages one at a time and replace their transcriptions when available.
   const refreshPages = async (pageIds: string[], signal: AbortSignal) => {
     for (const pageId of pageIds) {
       try {
@@ -416,19 +416,19 @@ export default function DocumentOverviewPage() {
           setTexts((current) => ({ ...current, [pageId]: transcription }))
         }
       } catch {
-        // Page illisible pour l'instant : on passe à la suivante.
+        // Skip to the next page if this one is temporarily unreadable.
       }
     }
   }
 
-  // Les pages qui n'ont pas encore de transcription complète.
+  // Pages that still need a complete transcription.
   const remainingIds: string[] = []
   for (const page of pages) {
     if (needsWork(texts[page.id])) remainingIds.push(page.id)
   }
 
-  // Suit le job du document (lancé à l'instant ou retrouvé après un rechargement),
-  // en relisant au fil du job les pages qu'il termine.
+  // Track a newly started or resumed document job.
+  // Refresh pages as the job completes them.
   const followDocumentJob = async (
     pageIds: string[],
     wait: (signal: AbortSignal, onTick: () => void) => Promise<void>,
@@ -441,7 +441,7 @@ export default function DocumentOverviewPage() {
     let lastRefresh = 0
     try {
       await wait(controller.signal, () => {
-        // Les pages finies apparaissent au fil du job, sans relire à chaque sondage.
+        // Add completed pages as the job progresses without refreshing on every poll.
         if (Date.now() - lastRefresh < REFRESH_INTERVAL_MS) return
         lastRefresh = Date.now()
         void refreshPages(pageIds, controller.signal)
@@ -469,8 +469,8 @@ export default function DocumentOverviewPage() {
     )
   }
 
-  // Pendant la transcription du document, relit régulièrement les pages pas encore finies
-  // pour que la barre de progression avance en direct (le job n'est sondé que toutes les 10 s).
+  // Refresh unfinished pages regularly during document transcription so the progress bar
+  // updates in real time. The job itself is polled only every 10 seconds.
   const textsRef = useRef(texts)
   const refreshPagesRef = useRef(refreshPages)
   useEffect(() => {
@@ -502,7 +502,7 @@ export default function DocumentOverviewPage() {
   const failed = selectedId !== null && failedIds.includes(selectedId) && !shownText
   const imageSize = shownText ? shownText.imageSize : null
   const lines = shownText ? linesOf(shownText) : []
-  // Disposition de la page d'après les cadres des lignes (null sans cadres).
+  // Reconstruct the page layout from line boxes. Use null when there are no boxes.
   const layout = useMemo(() => (shownText ? pageLayout(linesOf(shownText)) : null), [shownText])
   const lineEntities =
     showEntities && shownText?.entities
@@ -512,8 +512,8 @@ export default function DocumentOverviewPage() {
   const openedIndex = opened !== null && opened.pageId === selectedId ? opened.index : null
   const focused = focus !== null && focus.pageId === selectedId ? focus : null
 
-  // Note de chaque page (undefined : pas encore lue, null : rien à noter),
-  // puis note du document calculée sur les lignes de toutes les pages.
+  // Per-page ratings (undefined before loading, null if there is nothing to rate),
+  // then the document rating calculated across lines on all pages.
   const pageRatings: Record<string, Rating | null | undefined> = {}
   const allLines: TranscriptionLineData[] = []
   let ratedCount = 0
@@ -530,7 +530,7 @@ export default function DocumentOverviewPage() {
   }
   const documentRating = pageRating(allLines)
 
-  // Priorité : survol > dialogue ouvert > résultat de recherche.
+  // Hover takes priority over the open dialog, followed by the search result.
   let activeIndex: number | null = focused?.index ?? null
   if (openedIndex !== null) activeIndex = openedIndex
   if (hovered !== null) activeIndex = hovered.index
@@ -541,9 +541,9 @@ export default function DocumentOverviewPage() {
     if (line.bbox !== null) hasBoxes = true
   }
 
-  // Pendant la transcription, le bouton garde son libellé avec le nombre de pages lancées.
+  // Keep the number of submitted pages in the button label during transcription.
   const buttonCount = documentJob ? documentJob.pageIds.length : remainingIds.length
-  // Avancement de la transcription du document : pages déjà terminées.
+  // Document transcription progress measured by completed pages.
   let doneCount = 0
   if (documentJob) {
     for (const pageId of documentJob.pageIds) {

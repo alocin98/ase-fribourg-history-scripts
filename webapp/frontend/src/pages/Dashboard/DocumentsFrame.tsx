@@ -32,7 +32,7 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0)
   const [isLeaving, setIsLeaving] = useState(false)
   const logoutFailed = Boolean((location.state as ShellLocationState | null)?.logoutFailed)
-  // La recherche porte sur les transcriptions d'un document : elle n'apparaît que sur la page d'un document.
+  // Search spans the current document's transcriptions, so it appears only on the document page.
   const { documentId } = useParams<{ documentId: string }>()
 
   useEffect(() => {

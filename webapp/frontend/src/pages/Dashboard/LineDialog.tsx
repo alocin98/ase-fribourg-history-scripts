@@ -11,7 +11,7 @@ type Props = {
   size: [number, number] | null
   lines: TranscriptionLine[]
   index: number
-  // Numéro affiché de chaque ligne (par index) et leur nombre ; par défaut l'index du modèle.
+  // Displayed line numbers by index and the line count. Defaults to the model's numbering.
   numbers?: Record<number, number>
   total?: number
   onNavigate: (index: number) => void
@@ -36,8 +36,8 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
   )
 }
 
-// Fenêtre centrée sur une seule ligne : l'extrait de l'image, sa transcription,
-// puis la confiance de chaque mot. Les flèches passent à la ligne voisine.
+// The dialog shows one line's image crop, transcription, and per-word confidence.
+// Use the arrow controls to move between adjacent lines.
 export default function LineDialog({
   src,
   size,
@@ -52,7 +52,7 @@ export default function LineDialog({
   const titleId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  // La ligne ouverte et ses voisines (undefined au début ou à la fin).
+  // The open line and its neighbors, with undefined at the start or end.
   let position = -1
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].index === index) position = i
@@ -64,7 +64,7 @@ export default function LineDialog({
   useEffect(() => {
     const dialog = dialogRef.current
     if (dialog && !dialog.open) dialog.showModal()
-    // showModal donne le focus au premier bouton (ⓘ) : on le place sur « Fermer ».
+    // showModal focuses the first button (ⓘ) by default. Move focus to Close.
     closeRef.current?.focus()
   }, [])
 
@@ -148,7 +148,7 @@ export default function LineDialog({
   )
 }
 
-// Contenu propre à une ligne ; remonté à chaque changement de ligne pour oublier le survol.
+// Remount the line content when the selected line changes to reset hover state.
 function LineDetail({
   src,
   size,
