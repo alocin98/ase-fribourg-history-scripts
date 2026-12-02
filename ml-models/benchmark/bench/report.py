@@ -219,6 +219,7 @@ HOW_TO_READ = """## How to read this
 - **Time / memory**: seconds per page without model loading, and peak memory, on the
   hardware in the footer."""
 
+
 def transcription_report(run: Run, baselines: list[Run], details: bool):
     runs = [run, *baselines]
     common = set.intersection(*({s.page.page_id for s in r.scores} for r in runs))
