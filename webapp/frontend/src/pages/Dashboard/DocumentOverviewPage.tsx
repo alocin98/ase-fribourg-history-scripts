@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -36,6 +44,7 @@ import ShareDialog from './ShareDialog'
 import LineDialog from './LineDialog'
 import LineSource from './LineSource'
 import PageImage from './PageImage'
+import PageTranscript from './PageTranscript'
 import PageRating from './PageRating'
 import TranscriptionLine from './TranscriptionLine'
 import DocumentRating from './DocumentRating'
@@ -48,6 +57,7 @@ import {
   type Rating,
 } from './transcriptionLines'
 import { entitiesByLine } from './entities'
+import { pageLayout } from './pageLayout'
 
 // Délai minimal entre deux relectures des pages pendant la transcription du document.
 const REFRESH_INTERVAL_MS = 3000
@@ -485,6 +495,8 @@ export default function DocumentOverviewPage() {
   const failed = selectedId !== null && failedIds.includes(selectedId) && !shownText
   const imageSize = shownText ? shownText.imageSize : null
   const lines = shownText ? linesOf(shownText) : []
+  // Disposition de la page d'après les cadres des lignes (null sans cadres).
+  const layout = useMemo(() => (shownText ? pageLayout(linesOf(shownText)) : null), [shownText])
   const lineEntities =
     showEntities && shownText?.entities
       ? entitiesByLine(shownText.text, lines, shownText.entities)
@@ -970,7 +982,12 @@ export default function DocumentOverviewPage() {
                 )}
                 {hasBoxes && (
                   <div className="mt-3">
-                    <LineSource src={imageSrc} size={imageSize} line={activeLine} />
+                    <LineSource
+                      src={imageSrc}
+                      size={imageSize}
+                      line={activeLine}
+                      number={activeLine ? layout?.numbers[activeLine.index] : undefined}
+                    />
                   </div>
                 )}
                 <div className="mt-4 min-h-0 flex-1 overflow-y-auto font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#33251a]">
@@ -980,6 +997,17 @@ export default function DocumentOverviewPage() {
                     </p>
                   ) : waiting ? (
                     <p className="m-0 text-[#6b5a45]">{t('documents.transcribing')}</p>
+                  ) : shownText && shownText.text !== '' && layout ? (
+                    <PageTranscript
+                      layout={layout}
+                      activeIndex={activeIndex}
+                      revealActive={hovered?.from === 'image'}
+                      focusedIndex={focused?.index ?? null}
+                      onHover={(index) => hoverLine('text', index)}
+                      onOpen={openLine}
+                      onEntityInspect={inspectEntity}
+                      entities={lineEntities}
+                    />
                   ) : shownText && shownText.text !== '' ? (
                     <ol className="m-0 grid list-none gap-0.5 p-0">
                       {lines.map((line) => (
@@ -1014,8 +1042,10 @@ export default function DocumentOverviewPage() {
         <LineDialog
           src={imageSrc}
           size={imageSize}
-          lines={lines}
+          lines={layout ? layout.ordered : lines}
           index={openedIndex}
+          numbers={layout?.numbers}
+          total={layout?.rowCount}
           onNavigate={openLine}
           onClose={() => setOpened(null)}
         />
