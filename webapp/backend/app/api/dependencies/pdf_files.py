@@ -1,6 +1,6 @@
 import tempfile
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import fitz
 from fastapi import HTTPException, UploadFile
@@ -57,7 +57,7 @@ async def extract_and_upload_pdf_pages(
                     )
                     image.save(page_path)
 
-                    image_key = f"{document_id}/pages/{page_path.name}"
+                    image_key = f"{document_id}/pages/{uuid4()}{page_path.suffix}"
                     uploaded_keys.append(image_key)
                     await upload_file(str(page_path), image_key)
                     pages.append(
