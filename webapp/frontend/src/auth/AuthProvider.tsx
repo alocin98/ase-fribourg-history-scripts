@@ -13,7 +13,12 @@ type AuthContextValue = {
   user: User | null
   ready: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (name: string, email: string, password: string) => Promise<void>
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    passwordConfirmation: string,
+  ) => Promise<void>
   logout: () => Promise<void>
   applyUser: (next: User) => void
   forgetUser: () => void
@@ -49,8 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: async (email, password) => {
         setUser(await loginRequest(email, password))
       },
-      register: async (name, email, password) => {
-        setUser(await registerRequest(name, email, password))
+      register: async (name, email, password, passwordConfirmation) => {
+        setUser(await registerRequest(name, email, password, passwordConfirmation))
       },
       logout: async () => {
         try {

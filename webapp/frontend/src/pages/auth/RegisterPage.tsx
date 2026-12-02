@@ -50,7 +50,13 @@ export default function RegisterPage() {
       setError('errors.requiredFields')
       return
     }
-    if (password.length < 8) {
+    if (
+      password.length < 12 ||
+      !/\p{Ll}/u.test(password) ||
+      !/\p{Lu}/u.test(password) ||
+      !/\p{Nd}/u.test(password) ||
+      !/[^\p{L}\p{N}\s]/u.test(password)
+    ) {
       setError('errors.passwordTooShort')
       return
     }
@@ -62,7 +68,7 @@ export default function RegisterPage() {
     setError('')
     setIsSubmitting(true)
     try {
-      await register(name, email, password)
+      await register(name, email, password, confirmPassword)
       navigate('/app/documents')
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0
@@ -138,7 +144,7 @@ export default function RegisterPage() {
                 className={inputClass}
                 type="password"
                 autoComplete="new-password"
-                minLength={8}
+                minLength={12}
                 value={formData.password}
                 onChange={(event) => updateField('password', event.target.value)}
                 placeholder={t('register.passwordPlaceholder')}

@@ -23,10 +23,15 @@ export function login(email: string, password: string): Promise<User> {
   })
 }
 
-export async function register(name: string, email: string, password: string): Promise<User> {
+export async function register(
+  name: string,
+  email: string,
+  password: string,
+  passwordConfirmation: string,
+): Promise<User> {
   await request<User>('/users/', {
     method: 'POST',
-    body: JSON.stringify({ name, email, password }),
+    body: JSON.stringify({ name, email, password, password_confirmation: passwordConfirmation }),
   })
   return login(email, password)
 }

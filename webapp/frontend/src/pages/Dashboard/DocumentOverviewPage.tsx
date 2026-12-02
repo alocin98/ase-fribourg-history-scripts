@@ -337,7 +337,10 @@ export default function DocumentOverviewPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const extension = file?.name.toLowerCase().split('.').pop()
-    if (!file || (extension !== 'zip' && extension !== 'pdf')) {
+    if (
+      !file ||
+      !['zip', 'pdf', 'jpg', 'jpeg', 'png'].includes(extension ?? '')
+    ) {
       setFormError(t('errors.uploadFileOnly'))
       return
     }
@@ -1041,7 +1044,7 @@ export default function DocumentOverviewPage() {
               ref={fileInput}
               className="sr-only"
               type="file"
-              accept=".zip,.pdf,application/zip,application/pdf"
+              accept=".zip,.pdf,.jpg,.jpeg,.png,application/zip,application/pdf,image/jpeg,image/png"
               onChange={(event) => takeFile(event.target.files?.[0] ?? null)}
             />
             <button

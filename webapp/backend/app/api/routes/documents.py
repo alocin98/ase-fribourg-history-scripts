@@ -24,6 +24,7 @@ from app.api.dependencies.injection import (
     TranscriptionServiceDep,
     UserServiceDep,
 )
+from app.api.dependencies.image_files import upload_single_image
 from app.api.dependencies.pdf import build_document_pdf
 from app.api.dependencies.pdf_files import extract_and_upload_pdf_pages
 from app.api.dependencies.zip_files import extract_and_upload_pages
@@ -111,7 +112,7 @@ async def create_document(
     response_model=DocumentUploadResponse,
     dependencies=[Security(csrf_header)],
     name="upload_files_to_document",
-    description="Upload a ZIP of images or a PDF to an existing document.",
+    description="Upload a ZIP, PDF, or single JPG/PNG image to an existing document.",
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_files_to_document(
@@ -131,15 +132,18 @@ async def upload_files_to_document(
     try:
         filename = file.filename or ""
         suffix = filename.rsplit(".", maxsplit=1)[-1].lower() if "." in filename else ""
-        if suffix not in {"zip", "pdf"}:
+        if suffix not in {"zip", "pdf", "jpg", "jpeg", "png"}:
             raise HTTPException(
-                status_code=400, detail="Only ZIP and PDF files are accepted"
+                status_code=400,
+                detail="Only ZIP, PDF, JPG, and PNG files are accepted",
             )
 
         if suffix == "zip":
             pages = await extract_and_upload_pages(file, document_id)
-        else:
+        elif suffix == "pdf":
             pages = await extract_and_upload_pdf_pages(file, document_id)
+        else:
+            pages = [await upload_single_image(file, document_id)]
 
         # Serialize page numbering across workers without holding a lock during upload.
         locked_id = await session.scalar(
@@ -203,6 +207,33 @@ async def delete_document(
     if not await service.delete(document_id, current_user.id):
         raise HTTPException(status_code=403, detail="Owner access required")
     await delete_prefix(f"{document_id}/")
+
+
+@router.delete(
+    "/{document_id}/pages/{page_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Security(csrf_header)],
+)
+async def delete_document_page(
+    document_id: UUID,
+    page_id: UUID,
+    service: DocumentServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> None:
+    await require_document_access(
+        service,
+        document_id,
+        current_user.id,
+        DocumentAccessRole.EDITOR,
+    )
+    image_key = await service.delete_page(
+        document_id=document_id,
+        page_id=page_id,
+        user_id=current_user.id,
+    )
+    if image_key is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    await delete_file(image_key)
 
 
 @router.get(
