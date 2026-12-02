@@ -1,18 +1,11 @@
 """Kraken BLLA + McCATMuS (https://doi.org/10.5281/zenodo.13788177), a multilingual
 model for documents from the 16th to the 21st century.
-
-With `max_lines` it is the language detector of approach A: transcribe the first
-lines, then let lingua pick the language of that text.
 """
 
-import dataclasses
 import urllib.request
 from importlib import resources
-from importlib.metadata import version
 from statistics import fmean
 from time import perf_counter
-
-from lingua import Language, LanguageDetectorBuilder
 
 from ..dataset import MODELS_DIR
 from . import Prediction, PredLine, load_image
@@ -20,18 +13,11 @@ from . import Prediction, PredLine, load_image
 MODEL_URL = "https://zenodo.org/records/13788177/files/McCATMuS_nfd_nofix_V1.mlmodel?download=1"
 MODEL_PATH = MODELS_DIR / "mccatmus" / "McCATMuS_nfd_nofix_V1.mlmodel"
 
-# Only the languages of the archive: telling four languages apart is what makes
-# detection work on noisy HTR output.
-LANGUAGES = {
-    Language.GERMAN: "de",
-    Language.FRENCH: "fr",
-    Language.ENGLISH: "en",
-    Language.LATIN: "la",
-}
-
 
 class McCATMuS:
-    def __init__(self, max_lines: int | None = None):
+    task = "htr"
+
+    def __init__(self):
         from kraken import blla, rpred
         from kraken.lib import models, vgsl
 
@@ -46,14 +32,9 @@ class McCATMuS:
             str(resources.files("kraken") / "blla.mlmodel")
         )
         self.rec_model = models.load_any(str(MODEL_PATH))
-        self.detector = LanguageDetectorBuilder.from_languages(*LANGUAGES).build()
-        self.max_lines = max_lines
-        self.task = "lid" if max_lines else "htr"
         self.info = {
             "segmentation": "kraken-blla (default)",
             "recognition": MODEL_PATH.name,
-            "max_lines": max_lines,
-            "language_detector": f"lingua {version('lingua-language-detector')}",
         }
 
     def transcribe(self, page) -> Prediction:
@@ -62,10 +43,6 @@ class McCATMuS:
         segmentation = self.blla.segment(
             image, text_direction="horizontal-lr", model=self.seg_model
         )
-        if self.max_lines:
-            segmentation = dataclasses.replace(
-                segmentation, lines=segmentation.lines[: self.max_lines]
-            )
         segmented = perf_counter()
         records = list(self.rpred.rpred(self.rec_model, image, segmentation))
         recognized = perf_counter()
@@ -76,22 +53,13 @@ class McCATMuS:
             confidence = fmean(record.confidences) if record.confidences else None
             bbox = (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))
             lines.append(PredLine(record.prediction, bbox, confidence))
-        text = "\n".join(line.text for line in lines)
 
-        confidences = {}
-        if text.strip():
-            for value in self.detector.compute_language_confidence_values(text):
-                confidences[LANGUAGES[value.language]] = round(value.value, 4)
-        done = perf_counter()
         return Prediction(
-            text=text,
+            text="\n".join(line.text for line in lines),
             lines=lines,
-            language=max(confidences, key=confidences.get) if confidences else None,
             timings={
                 "segmentation": segmented - start,
                 "recognition": recognized - segmented,
-                "language_detection": done - recognized,
-                "total": done - start,
+                "total": perf_counter() - start,
             },
-            extra={"language_confidences": confidences},
         )

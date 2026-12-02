@@ -23,7 +23,7 @@ Checked on 2026-11-23 (scripts and downloads of that check are not kept):
   example ids are the page file names of its 155 source datasets: 124 of our test
   pages, listed in `seen_pages.json`. Its Valais census pages are named differently and
   are counted by source.
-- `mccatmus` (and `lid-mccatmus`, the same model): the training split of CATMuS Modern
+- `mccatmus`: the training split of CATMuS Modern
   (CATMuS/modern on Hugging Face), line texts matched page by page (at least 30 % of a
   page's lines): 38 pages, listed in `seen_pages.json`.
 - The `grand_tour` and `lassberg` pages (data/add_sources.py) were published after all
@@ -73,7 +73,6 @@ SEEN_SOURCES["ppocrv6-ft"] = SEEN_SOURCES["ppocrv6"]
 SEEN_PAGES = {
     "churro-3b": set(_PAGES["churro-3b"]),
     "mccatmus": set(_PAGES["mccatmus"]),
-    "lid-mccatmus": set(_PAGES["mccatmus"]),
     "medusa-9b": {
         "koenigsfelden__page_U-17_0627_r__eb12e3",
         "koenigsfelden__page_U-17_0738_r__d83ed5",
@@ -90,8 +89,8 @@ def checked(system: str) -> bool:
 
 def times_seen(page) -> int:
     """How many of the checked models were trained on `page`."""
-    # The same models under another name: lid-mccatmus = mccatmus, ppocrv6-ft = ppocrv6.
-    systems = (SEEN_SOURCES.keys() | SEEN_PAGES.keys()) - {"lid-mccatmus", "ppocrv6-ft"}
+    # PP-OCRv6 fine-tuned inherits overlap from its base model.
+    systems = (SEEN_SOURCES.keys() | SEEN_PAGES.keys()) - {"ppocrv6-ft"}
     return sum(seen(system, page) for system in systems)
 
 

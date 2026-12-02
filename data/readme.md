@@ -60,11 +60,8 @@ were published after these models were trained:
 uv run data/add_sources.py            # ~0.6 GB, cached in manuscripts/_sources/
 ```
 
-The pages go to `manuscripts/test/<group>/` like the others, their labels to
-`manuscripts/metadata_added.csv` (committed). The downloads are pinned and checksummed and
-the page choice is fixed, so every run gives the same pages. Grand Tour pages are taken
-only when Transkribus marks them as corrected (`GT`, `FINAL` or `DONE`), they have at least
-10 lines and are in German; the Laßberg test split is taken whole, without blank pages.
+The script uses `manuscripts/metadata_added.csv` to restore the same pages to
+`manuscripts/test/<group>/` from pinned, checksummed downloads.
 
 ## Test sample
 
