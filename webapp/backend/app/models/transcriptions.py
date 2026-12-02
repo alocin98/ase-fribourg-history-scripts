@@ -52,10 +52,10 @@ class PageTranscription(Base):
         unique=True,
     )
     text: Mapped[str | None]
-    # Lignes du modèle (texte, cadre, confiance, mots). None pour les anciennes
-    # transcriptions qui n'avaient que le texte.
+    # Lines from the model (text, box, confidence, words). None for old
+    # transcriptions that only stored the text.
     lines: Mapped[list[dict] | None] = mapped_column(JSONB)
-    # Taille de l'image vue par le modèle : les cadres des lignes s'y rapportent.
+    # Size of the image as seen by the model: the line boxes refer to it.
     image_width: Mapped[int | None]
     image_height: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -65,7 +65,7 @@ class PageTranscription(Base):
 
 
 class TranscriptionEntities(Base):
-    """Entités nommées (personnes, dates, lieux) trouvées dans une transcription."""
+    """Named entities (persons, dates, locations) found in a transcription."""
 
     __tablename__ = "entities"
 
@@ -77,8 +77,8 @@ class TranscriptionEntities(Base):
         ForeignKey("page_transcriptions.id", ondelete="CASCADE"),
         unique=True,
     )
-    # Liste de {text, label, start, end, score} ; start/end sont des positions dans
-    # le texte complet de la transcription.
+    # List of {text, label, start, end, score}; start/end are positions in the
+    # full text of the transcription.
     entities: Mapped[list[dict]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

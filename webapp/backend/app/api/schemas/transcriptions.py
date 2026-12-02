@@ -18,16 +18,16 @@ class ActiveTranscriptionJob(BaseModel):
 
 class TranscriptionWord(BaseModel):
     text: str
-    # Moyenne des probabilités des caractères du mot, entre 0 et 1.
+    # Mean probability of the word's characters, between 0 and 1.
     confidence: float
 
 
 class TranscriptionLine(BaseModel):
     index: int
     text: str
-    # [gauche, haut, droite, bas] en pixels de l'image vue par le modèle.
+    # [left, top, right, bottom] in pixels of the image as seen by the model.
     bbox: tuple[int, int, int, int] | None = None
-    # Moyenne des probabilités des caractères de la ligne, entre 0 et 1.
+    # Mean probability of the line's characters, between 0 and 1.
     confidence: float | None = None
     words: list[TranscriptionWord] = []
 
@@ -35,7 +35,7 @@ class TranscriptionLine(BaseModel):
 class RecognizedEntity(BaseModel):
     text: str
     label: Literal["person", "date", "location"]
-    # Positions dans le texte complet de la transcription.
+    # Positions in the full text of the transcription.
     start: int
     end: int
     score: float | None
@@ -44,12 +44,12 @@ class RecognizedEntity(BaseModel):
 class PageTranscriptionRead(BaseModel):
     page_id: UUID
     text: str | None
-    # None pour les anciennes transcriptions (texte seul), à refaire.
+    # None for old transcriptions (text only), which must be redone.
     lines: list[TranscriptionLine] | None
-    # Taille de l'image vue par le modèle, None pour les anciennes transcriptions.
+    # Size of the image as seen by the model, None for old transcriptions.
     image_width: int | None
     image_height: int | None
-    # None tant que les entités n'ont pas été cherchées (ou si cela a échoué).
+    # None until entities have been searched for (or if that failed).
     entities: list[RecognizedEntity] | None
 
 

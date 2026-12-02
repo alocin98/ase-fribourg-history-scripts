@@ -18,7 +18,7 @@ LONDON = {
 
 
 class FakeAsyncClient:
-    # (status, json) renvoyés par le modèle.
+    # (status, json) returned by the model.
     response: tuple[int, object] = (200, {"entities": [LONDON]})
     calls: list[tuple[str, dict]] = []
 
@@ -184,7 +184,7 @@ async def test_save_page_results_links_entities_to_their_transcription():
         {"transcription_id": new_id, "entities": [LONDON]},
         {"transcription_id": existing_id, "entities": []},
     ]
-    # Le texte de cette page a changé sans nouvelles entités : les anciennes partent.
+    # This page's text changed without new entities: the old ones are removed.
     assert repository.deleted_ids == [failed_id]
     assert repository.committed
 

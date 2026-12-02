@@ -1,10 +1,10 @@
-"""Page manuscrite → texte : segmentation Kraken BLLA puis reconnaissance PP-OCRv6.
+"""Handwritten page → text: Kraken BLLA segmentation, then PP-OCRv6 recognition.
 
-PP-OCRv6 medium (zenodo 21788410) est le meilleur modèle du benchmark
-(ml-models/reports/leaderboard.md, CER 15,8 % sur le jeu `quick`, contre 67,8 % pour
-TrOCR). Le pipeline est celui du benchmark (ml-models/benchmark/bench/systems/ppocrv6.py) :
-chaque ligne BLLA est lue telle quelle, dans l'ordre de lecture de kraken. Les regrouper
-par hauteur (comme pour TrOCR) mélange les colonnes et double le CER (28,6 % contre 15,2 %).
+PP-OCRv6 medium (zenodo 21788410) is the best model of the benchmark
+(ml-models/reports/leaderboard.md, CER 15.8 % on the `quick` set, against 67.8 % for
+TrOCR). The pipeline is the benchmark's (ml-models/benchmark/bench/systems/ppocrv6.py):
+each BLLA line is read as is, in kraken's reading order. Grouping lines by height
+(as done for TrOCR) mixes up columns and doubles the CER (28.6 % against 15.2 %).
 """
 
 import math
@@ -46,21 +46,21 @@ STRICT_DATE_RE = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 
-# BLLA redimensionne la page à 1800 px de haut, donc la mémoire croît avec le ratio
-# largeur/hauteur. Avec oneDNN, une page de ratio 1,38 tue déjà un conteneur dans une
-# VM Docker de 4 Go (OOM) ; sans oneDNN le pic est d'environ 3,4 Go.
+# BLLA resizes the page to 1800 px high, so memory grows with the width/height
+# ratio. With oneDNN, a page with ratio 1.38 already kills a container in a 4 GB
+# Docker VM (OOM); without oneDNN the peak is about 3.4 GB.
 torch.backends.mkldnn.enabled = os.environ.get("MKLDNN", "0") == "1"
-# Au-delà de ce ratio, on complète l'image par du blanc en bas avant BLLA
-# (une bande d'une seule ligne de 1159x68 px ferait ~30 000 px de large).
+# Above this ratio, the image is padded with white at the bottom before BLLA
+# (a single-line strip of 1159x68 px would otherwise become ~30,000 px wide).
 MAX_ASPECT = float(os.environ.get("MAX_ASPECT", "1.4"))
 
 
 def group_characters(text, confidences):
-    """Découpe la ligne reconnue en mots, avec la confiance de chacun.
+    """Split the recognized line into words, each with its confidence.
 
-    PP-OCRv6 (CTC) donne une probabilité par caractère. La confiance d'un mot est la
-    moyenne de celles de ses caractères, celle de la ligne la moyenne de tous ses
-    caractères (espaces compris).
+    PP-OCRv6 (CTC) gives one probability per character. A word's confidence is the
+    mean of its characters' probabilities, the line's confidence the mean of all its
+    characters (spaces included).
     """
     words = []
     current_text = ""
@@ -102,24 +102,24 @@ def extract_strict_dates(text: str):
 
 
 class Pipeline:
-    """Charge BLLA + PP-OCRv6 une seule fois et sérialise les inférences."""
+    """Load BLLA + PP-OCRv6 once and serialize the inferences."""
 
     def __init__(self):
         accelerator = "cpu" if DEVICE == "cpu" else "gpu"
         self.seg_config = SegmentationInferenceConfig(
             accelerator=accelerator, num_threads=NUM_THREADS
         )
-        # Lignes extraites dans ce processus : des workers (spawn) bloquent ici, et
-        # l'extraction n'est pas la partie lente.
+        # Lines are extracted in this process: spawned workers block here, and
+        # extraction is not the slow part.
         self.rec_config = RecognitionInferenceConfig(
             accelerator=accelerator, num_threads=NUM_THREADS, num_line_workers=0
         )
-        self.seg_model = SegmentationTaskModel.load_model()  # BLLA par défaut de kraken
+        self.seg_model = SegmentationTaskModel.load_model()  # kraken's default BLLA
         self.rec_model = RecognitionTaskModel.load_model(PPOCR_MODEL_PATH)
         self._lock = threading.Lock()
 
     def recognize(self, image):
-        """Fragments de lignes BLLA de la page, chacun lu par PP-OCRv6."""
+        """The page's BLLA line fragments, each read by PP-OCRv6."""
         padded = image
         if image.width / image.height > MAX_ASPECT:
             padded = Image.new(
@@ -138,7 +138,7 @@ class Pipeline:
             text = record.prediction.strip()
             if not text:
                 continue
-            # Les espaces de bord sont retirés, avec leurs probabilités.
+            # Leading and trailing spaces are removed, together with their probabilities.
             offset = record.prediction.index(text)
             words, confidence = group_characters(
                 text, record.confidences[offset : offset + len(text)]

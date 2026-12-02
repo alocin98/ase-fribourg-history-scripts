@@ -244,7 +244,7 @@ class TranscriptionRepository:
     async def save_page_transcriptions(
         self, transcriptions: list[dict[str, object]]
     ) -> dict[UUID, UUID]:
-        """Enregistre les transcriptions et renvoie l'id de chacune, par page."""
+        """Save the transcriptions and return the id of each one, by page."""
         if not transcriptions:
             return {}
         statement = insert(PageTranscription).values(transcriptions)
@@ -349,7 +349,7 @@ class TranscriptionRepository:
         return result.one_or_none()
 
     async def save_transcription_entities(self, rows: list[dict[str, object]]) -> None:
-        """Enregistre les entités ({transcription_id, entities}) de chaque transcription."""
+        """Save the entities ({transcription_id, entities}) of each transcription."""
         if not rows:
             return
         statement = insert(TranscriptionEntities).values(rows)
