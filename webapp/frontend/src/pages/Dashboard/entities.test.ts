@@ -18,4 +18,25 @@ describe('entitiesByLine', () => {
     expect(result[1][0]).toMatchObject({ text: 'London', start: 13, end: 19 })
     expect(result[2][0]).toMatchObject({ text: '12 May 1890', start: 3, end: 14 })
   })
+
+  it('keeps both visible fragments of an entity crossing a line break', () => {
+    const splitLines: TranscriptionLine[] = [
+      { index: 1, text: 'representatives of Sir Roy', bbox: null, confidence: null, words: [] },
+      { index: 2, text: 'Welensky, Prime Minister', bbox: null, confidence: null, words: [] },
+    ]
+    const fullText = 'representatives of Sir Roy Welensky, Prime Minister'
+    const start = fullText.indexOf('Sir Roy Welensky')
+    const result = entitiesByLine(fullText, splitLines, [
+      {
+        text: 'Sir Roy Welensky',
+        label: 'person',
+        start,
+        end: start + 'Sir Roy Welensky'.length,
+        score: 0.89,
+      },
+    ])
+
+    expect(result[1][0]).toMatchObject({ text: 'Sir Roy Welensky', start: 19, end: 26 })
+    expect(result[2][0]).toMatchObject({ text: 'Sir Roy Welensky', start: 0, end: 8 })
+  })
 })
