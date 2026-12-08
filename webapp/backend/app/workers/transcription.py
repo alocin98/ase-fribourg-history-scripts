@@ -260,3 +260,43 @@ async def transcribe_page(job_id: UUID) -> None:
             return
 
         await service.complete_job(job_id)
+
+
+async def recognize_page_entities(job_id: UUID) -> None:
+    async with session_factory() as session:
+        service = get_service(session)
+        job = await service.get_worker_job(job_id)
+        if job is None:
+            return
+        if await service.start_job(job_id) is None:
+            return
+        if job.page_id is None:
+            await service.fail_job(job_id)
+            return
+
+        found = await service.get_page_for_worker(job.page_id)
+        if found is None or found[1] is None:
+            await service.fail_job(job_id)
+            return
+
+        _page, transcription, _entities = found
+        text = transcription.text
+        try:
+            entities = await recognize_entities(text)
+            saved = await service.save_page_entities_if_text_matches(
+                transcription_id=transcription.id,
+                text=text,
+                entities=entities,
+            )
+        except Exception:
+            logger.exception("Entity recognition of page %s failed", job.page_id)
+            await session.rollback()
+            await service.fail_job(job_id)
+            return
+
+        if not saved:
+            logger.info(
+                "Discarding entity results for page %s because its text changed",
+                job.page_id,
+            )
+        await service.complete_job(job_id)

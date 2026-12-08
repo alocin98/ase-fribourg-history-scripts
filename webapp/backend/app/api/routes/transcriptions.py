@@ -313,6 +313,7 @@ async def create_page_transcription(
 
 @router.get(
     "/document/{document_id}/jobs",
+    dependencies=[Security(csrf_header)],
     name="list_active_transcription_jobs",
     description="List the transcription jobs of a document that are still queued or running, so a reloaded page can show and follow them.",
 )
