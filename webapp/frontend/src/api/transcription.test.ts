@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getActiveJobs, getPageTranscription, waitForPageTranscription } from './transcription'
+import {
+  getActiveJobs,
+  getPageTranscription,
+  updatePageTranscription,
+  waitForPageTranscription,
+} from './transcription'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -91,5 +96,64 @@ describe('resuming a transcription after a reload', () => {
     // Aucun nouveau job n'est lancé : on suit celui qui existe déjà.
     const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
     expect(posts).toEqual([])
+  })
+})
+
+describe('updatePageTranscription', () => {
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  it('sends only the changed lines and reads the rebuilt transcription', async () => {
+    const corrected = {
+      ...line,
+      text: 'John visited Paris.',
+      confidence: null,
+      confidence_source: 'user_change',
+    }
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'token' })
+      if (url.endsWith('/documents/doc/pages/page/transcription')) {
+        return jsonResponse({ text: corrected.text, lines: [corrected], entities: null })
+      }
+      return jsonResponse({ detail: 'unexpected ' + url }, 500)
+    })
+
+    const transcription = await updatePageTranscription('doc', 'page', [
+      { index: 1, text: 'John visited Paris.' },
+    ])
+
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(patch).toBeDefined()
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
+      lines: [{ index: 1, text: 'John visited Paris.' }],
+    })
+    expect(transcription).toMatchObject({
+      text: 'John visited Paris.',
+      complete: true,
+      // Les entités sont recherchées à nouveau après une correction.
+      entities: null,
+    })
+    expect(transcription.lines[0].confidence_source).toBe('user_change')
+  })
+
+  it('reports a page without detected lines', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'token' })
+      return jsonResponse({ detail: 'This page has no detected lines to update' }, 409)
+    })
+
+    await expect(
+      updatePageTranscription('doc', 'page', [{ index: 1, text: 'x' }]),
+    ).rejects.toMatchObject({ status: 409 })
   })
 })

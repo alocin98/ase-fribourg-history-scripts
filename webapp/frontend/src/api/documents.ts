@@ -98,11 +98,23 @@ export async function deleteDocument(documentId: string): Promise<void> {
   notifyDocumentsChanged()
 }
 
-// Importe les images d'un ZIP ou les pages d'un PDF dans un document existant.
+// Importe les images d'un ZIP, les pages d'un PDF ou une seule image (JPG/PNG)
+// dans un document existant.
 export function uploadDocument(documentId: string, file: File): Promise<{ id: string }> {
   const body = new FormData()
   body.append('file', file)
   return request<{ id: string }>(`/documents/${documentId}`, { method: 'POST', body })
+}
+
+// Supprime une image (page) du document, avec sa transcription.
+// Route : DELETE /documents/{id}/pages/{pageId} → 204
+export async function deletePage(documentId: string, pageId: string): Promise<void> {
+  try {
+    await request<void>(`/documents/${documentId}/pages/${pageId}`, { method: 'DELETE' })
+  } catch (error) {
+    // Déjà supprimée (autre onglet, autre éditeur) : le résultat est le même.
+    if (!(error instanceof ApiError && error.status === 404)) throw error
+  }
 }
 
 export function pageImageUrl(documentId: string, pageId: string): string {
