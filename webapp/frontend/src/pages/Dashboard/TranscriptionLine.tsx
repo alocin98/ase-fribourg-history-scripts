@@ -63,6 +63,14 @@ export default function TranscriptionLine({
             <span className="text-[#a8957b]">—</span>
           )}
         </span>
+        {line.confidence === null && line.confidence_source === 'user_change' && (
+          <span
+            className="rounded-full bg-[#f4ede0] px-2 py-0.5 text-[0.7rem] font-semibold text-[#7a4d22]"
+            title={t('documents.editedLineHint')}
+          >
+            {t('documents.editedLine')}
+          </span>
+        )}
         {line.confidence !== null && (
           <span
             className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold tabular-nums ${levelColors[level].chip} ${active || level === 'low' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}
