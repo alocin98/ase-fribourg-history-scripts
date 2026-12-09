@@ -123,9 +123,7 @@ def predict(
     if len(content) > limit:
         raise HTTPException(status_code=413, detail="The uploaded file is too large.")
     try:
-        image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert(
-            "RGB"
-        )
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGB")
     except Image.DecompressionBombError:
         raise HTTPException(
             status_code=413, detail="The image has too many pixels."
