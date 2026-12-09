@@ -23,6 +23,7 @@ Depuis la racine du dépôt, `make start` lance aussi ce service (avec le backen
 
 Les deux modèles sont chargés une seule fois au démarrage. Le conteneur n'a pas besoin du réseau pour tourner.
 L'API écoute sur le port `ML_PORT` de l'hôte (8001 par défaut, le backend l'appelle via `MODEL_BACKEND_URL`).
+Le port n'est publié que sur `127.0.0.1` (`ML_BIND`). Si `ML_API_TOKEN` est défini, `/predict` et `/entities` demandent l'en-tête `Authorization: Bearer <token>` : le backend l'envoie avec `MODEL_BACKEND_TOKEN` (même valeur). Les uploads sont limités à `MAX_UPLOAD_SIZE` (50 Mo par défaut).
 En dev, `./app` est monté dans le conteneur et uvicorn recharge le code (et les modèles) à chaque modification.
 
 ## Endpoint
@@ -71,7 +72,7 @@ La doc interactive est sur http://localhost:8001/docs.
 - **Temps** : environ 30 s par page (20–35 lignes) et 150 s pour une très grande page de 147 lignes, mesurés via l'API sur CPU dans Docker (Mac, 10 cœurs). Le backend attend au plus `MODEL_REQUEST_TIMEOUT` (300 s) par page. Les requêtes passent l'une après l'autre, avec un seul worker.
 - **Versions** : PP-OCRv6 demande kraken ≥ 7.1, donc torch ≥ 2.9 (on épingle kraken 7.2 et torch 2.14, comme l'environnement du benchmark).
 - **Poids** : téléchargés depuis Zenodo au build, puis vérifiés par leur sha256 (`PPOCR_SHA256` dans le `Dockerfile`) : l'image contient exactement le fichier évalué par le benchmark.
-- Variables d'env (voir `exemple.env`) : `ML_PORT` (`8001`), `DEVICE` (`cpu` par défaut), `NUM_THREADS` (vide = tous les cœurs), `MKLDNN` (`0`/`1`), `MAX_ASPECT` (`1.4`). Build args : `PPOCR_URL` / `PPOCR_SHA256`, `GLINER_MODEL`.
+- Variables d'env (voir `exemple.env`) : `ML_PORT` (`8001`), `ML_BIND` (`127.0.0.1`), `ML_API_TOKEN` (vide = pas de jeton), `MAX_UPLOAD_SIZE` (`52428800`), `DEVICE` (`cpu` par défaut), `NUM_THREADS` (vide = tous les cœurs), `MKLDNN` (`0`/`1`), `MAX_ASPECT` (`1.4`). Build args : `PPOCR_URL` / `PPOCR_SHA256`, `GLINER_MODEL`.
 
 ## Qualité du code
 

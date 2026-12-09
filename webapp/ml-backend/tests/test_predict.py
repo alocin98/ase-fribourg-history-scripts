@@ -82,3 +82,42 @@ def test_entities_rejects_empty_text(client):
     response = client.post("/entities", json={"text": ""})
 
     assert response.status_code == 422
+
+
+def test_token_is_optional_when_not_configured(client, monkeypatch):
+    monkeypatch.delenv("ML_API_TOKEN", raising=False)
+
+    response = client.post("/entities", json={"text": "John Smith visited London."})
+
+    assert response.status_code == 200
+
+
+def test_endpoints_require_token_when_configured(client, monkeypatch):
+    monkeypatch.setenv("ML_API_TOKEN", "s3cret")
+    files = {"file": ("page.png", png_bytes(), "image/png")}
+
+    assert client.post("/predict", files=files).status_code == 401
+    assert (
+        client.post(
+            "/entities",
+            json={"text": "John"},
+            headers={"Authorization": "Bearer wrong"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/predict", files=files, headers={"Authorization": "Bearer s3cret"}
+        ).status_code
+        == 200
+    )
+
+
+def test_predict_rejects_too_large_upload(client, monkeypatch):
+    monkeypatch.setenv("MAX_UPLOAD_SIZE", "10")
+
+    response = client.post(
+        "/predict", files={"file": ("page.png", png_bytes(), "image/png")}
+    )
+
+    assert response.status_code == 413
