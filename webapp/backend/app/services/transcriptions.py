@@ -151,9 +151,7 @@ class TranscriptionService:
         page_id: UUID,
         line_updates: list[dict[str, int | str]],
     ) -> tuple[PageTranscription, bool] | None:
-        transcription = await self.repository.get_page_transcription_by_page_id(
-            page_id
-        )
+        transcription = await self.repository.get_page_transcription_by_page_id(page_id)
         if transcription is None:
             return None
         if not transcription.lines:
@@ -178,9 +176,7 @@ class TranscriptionService:
 
         if changed:
             transcription.lines = updated_lines
-            transcription.text = "\n".join(
-                str(line["text"]) for line in updated_lines
-            )
+            transcription.text = "\n".join(str(line["text"]) for line in updated_lines)
             await self.repository.delete_transcription_entities([transcription.id])
             await self.repository.commit()
 
