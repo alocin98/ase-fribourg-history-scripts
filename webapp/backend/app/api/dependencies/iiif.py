@@ -146,8 +146,21 @@ def _get_max_size(image: Image, *, allow_upscale: bool) -> tuple[int, int]:
     return max(1, round(image.width * scale)), max(1, round(image.height * scale))
 
 
+def _check_size_limit(image: Image, target_width: int, target_height: int) -> None:
+    # Upscaling ("^") is the only way to ask for more pixels than the source has:
+    # cap it at MAX_WIDTH x MAX_HEIGHT so one request cannot allocate a huge image.
+    max_width = max(image.width, settings.MAX_WIDTH)
+    max_height = max(image.height, settings.MAX_HEIGHT)
+    if target_width > max_width or target_height > max_height:
+        raise HTTPException(
+            status_code=400,
+            detail="Requested IIIF size exceeds the maximum size",
+        )
+
+
 def transform_size(image: Image, size: str) -> Image:
     target_width, target_height = _parse_size(size, image)
+    _check_size_limit(image, target_width, target_height)
     if (target_width, target_height) == (image.width, image.height):
         return image
     return image.resize(
