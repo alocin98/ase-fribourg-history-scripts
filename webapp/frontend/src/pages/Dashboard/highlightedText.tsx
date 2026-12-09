@@ -2,9 +2,9 @@ import type { EntityLabel } from '../../api/transcription'
 import type { LineEntity } from './entities'
 
 const entityColors = {
-  person: 'bg-[#efdde3] decoration-[#8e3b5f]',
-  date: 'bg-[#f6e3b4] decoration-[#a16207]',
-  location: 'bg-[#d9e8de] decoration-[#2f6b4f]',
+  person: 'bg-person-bg decoration-person-text',
+  date: 'bg-date-bg decoration-date-text',
+  location: 'bg-location-bg decoration-location-text',
 }
 
 // Highlight entities in the line text. Only a click opens the summary.

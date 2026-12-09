@@ -83,10 +83,10 @@ export default function WelcomePage() {
   }
 
   const ghostButton =
-    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#e9d5b0]/30 bg-[#1a120b]/40 px-4 text-[0.8rem] font-semibold text-[#f4ead8] no-underline backdrop-blur-sm transition-colors hover:border-[#e9d5b0]/70 hover:bg-[#e9d5b0]/10 disabled:opacity-60'
+    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-sand/30 bg-night-soft/40 px-4 text-[0.8rem] font-semibold text-cream no-underline backdrop-blur-sm transition-colors hover:border-sand/70 hover:bg-sand/10 disabled:opacity-60'
 
   return (
-    <div className="relative isolate flex h-dvh w-full flex-col overflow-hidden bg-[#140f0a] font-sans text-[#f4ead8]">
+    <div className="relative isolate flex h-dvh w-full flex-col overflow-hidden bg-night font-sans text-cream">
       {/* Darken the book background on the left to keep the text readable. */}
       <div
         className={`pointer-events-none absolute inset-0 z-0 transition-[transform,opacity] duration-700 ease-in ${isExiting ? 'scale-[1.06] opacity-0' : ''}`}
@@ -157,25 +157,25 @@ export default function WelcomePage() {
         className={`relative z-10 flex transition-[transform,opacity] duration-500 ease-in ${isExiting ? '-translate-y-10 opacity-0' : ''} min-h-0 w-full flex-1 items-center px-5 sm:px-8 lg:px-12 max-[860px]:overflow-y-auto max-[860px]:pb-6 max-sm:items-start max-sm:pt-4 sm:max-[860px]:items-end-safe`}
       >
         <div className="w-full max-w-[36rem]">
-          <p className="m-0 flex items-center gap-3 text-[0.72rem] font-semibold tracking-[0.22em] text-[#d9b98a] uppercase">
-            <span className="h-px w-8 bg-[#d9b98a]/70" aria-hidden="true" />
+          <p className="m-0 flex items-center gap-3 text-[0.72rem] font-semibold tracking-[0.22em] text-gold-soft uppercase">
+            <span className="h-px w-8 bg-gold-soft/70" aria-hidden="true" />
             {t('landing.eyebrow')}
           </p>
 
-          <h1 className="mt-5 mb-0 font-serif text-[clamp(2.3rem,4.6vw,4.2rem)] max-sm:mt-3 max-sm:text-[clamp(1.9rem,9vw,2.3rem)] leading-[1.05] font-normal tracking-[-0.01em] text-[#f7efe0]">
+          <h1 className="mt-5 mb-0 font-serif text-[clamp(2.3rem,4.6vw,4.2rem)] max-sm:mt-3 max-sm:text-[clamp(1.9rem,9vw,2.3rem)] leading-[1.05] font-normal tracking-[-0.01em] text-cream-light">
             {t('landing.title1')}
             <br />
-            <em className="text-[#e3c48f]">{t('landing.title2')}</em>
+            <em className="text-gold">{t('landing.title2')}</em>
           </h1>
 
-          <p className="mt-6 mb-0 max-w-[31rem] text-[1.02rem] max-sm:mt-4 max-sm:text-[0.95rem] leading-[1.7] text-[#e8dcc6]/80">
+          <p className="mt-6 mb-0 max-w-[31rem] text-[1.02rem] max-sm:mt-4 max-sm:text-[0.95rem] leading-[1.7] text-cream-muted/80">
             {t('landing.intro')}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3 max-sm:mt-6">
             <button
               type="button"
-              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[#e9d5b0] px-6 text-[0.95rem] font-bold text-[#2a1d10] shadow-[0_10px_30px_rgba(233,213,176,0.18)] transition hover:bg-[#f4e4c4] hover:shadow-[0_12px_36px_rgba(233,213,176,0.3)]"
+              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full border-0 bg-sand px-6 text-[0.95rem] font-bold text-ink shadow-[0_10px_30px_rgba(233,213,176,0.18)] transition hover:bg-sand-light hover:shadow-[0_12px_36px_rgba(233,213,176,0.3)]"
               onClick={goNext}
             >
               {t('landing.start')} <span aria-hidden="true">→</span>
@@ -183,20 +183,20 @@ export default function WelcomePage() {
             {!isSignedIn && (
               <Link
                 to="/register"
-                className="inline-flex min-h-[48px] items-center rounded-full border border-[#e9d5b0]/35 px-6 text-[0.95rem] font-semibold text-[#f4ead8] no-underline transition-colors hover:border-[#e9d5b0]/80 hover:bg-[#e9d5b0]/10"
+                className="inline-flex min-h-[48px] items-center rounded-full border border-sand/35 px-6 text-[0.95rem] font-semibold text-cream no-underline transition-colors hover:border-sand/80 hover:bg-sand/10"
               >
                 {t('landing.create')}
               </Link>
             )}
           </div>
 
-          <ol className="mt-12 mb-0 grid list-none grid-cols-3 gap-4 border-t border-[#e9d5b0]/15 p-0 pt-6 max-[520px]:grid-cols-1 max-[520px]:gap-2 max-[520px]:pt-4">
+          <ol className="mt-12 mb-0 grid list-none grid-cols-3 gap-4 border-t border-sand/15 p-0 pt-6 max-[520px]:grid-cols-1 max-[520px]:gap-2 max-[520px]:pt-4">
             {STEPS.map((step, i) => (
               <li
                 key={step}
-                className="flex items-baseline gap-2.5 text-[0.85rem] leading-snug text-[#e8dcc6]/85"
+                className="flex items-baseline gap-2.5 text-[0.85rem] leading-snug text-cream-muted/85"
               >
-                <span className="font-serif text-[1.05rem] text-[#d9b98a] italic">
+                <span className="font-serif text-[1.05rem] text-gold-soft italic">
                   {NUMERALS[i]}
                 </span>
                 {t(`landing.${step}`)}
@@ -213,7 +213,7 @@ export default function WelcomePage() {
         <button
           type="button"
           onClick={goNext}
-          className="group flex cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent p-2 text-[0.66rem] font-semibold tracking-[0.2em] text-[#d9c7a6]/70 uppercase transition-colors hover:text-[#f4ead8]"
+          className="group flex cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent p-2 text-[0.66rem] font-semibold tracking-[0.2em] text-gold-muted/70 uppercase transition-colors hover:text-cream"
         >
           {t('landing.scroll')}
           <span
@@ -221,7 +221,7 @@ export default function WelcomePage() {
             aria-hidden="true"
           />
         </button>
-        <span className="text-right text-[0.68rem] tracking-[0.18em] text-[#d9c7a6]/45 uppercase max-[860px]:hidden">
+        <span className="text-right text-[0.68rem] tracking-[0.18em] text-gold-muted/45 uppercase max-[860px]:hidden">
           {t('landing.credit')}
         </span>
       </footer>

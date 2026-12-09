@@ -20,7 +20,7 @@ export default function LineSource({ src, size, line, number }: Props) {
 
   if (!line || !line.bbox || !size) {
     return (
-      <div className="grid h-[5.5rem] shrink-0 place-items-center rounded-xl border border-dashed border-[#e8dcc8] px-3 text-center font-sans text-[0.8rem] text-[#a8957b]">
+      <div className="grid h-[5.5rem] shrink-0 place-items-center rounded-xl border border-dashed border-line px-3 text-center font-sans text-[0.8rem] text-ink-pale">
         {t('documents.lineSourceHint')}
       </div>
     )
@@ -30,7 +30,7 @@ export default function LineSource({ src, size, line, number }: Props) {
   const n = number ?? line.index
 
   return (
-    <div className="flex h-[5.5rem] shrink-0 flex-col justify-center gap-1.5 rounded-xl bg-[#faf5ec] px-3 py-2">
+    <div className="flex h-[5.5rem] shrink-0 flex-col justify-center gap-1.5 rounded-xl bg-surface px-3 py-2">
       <LineCrop
         src={src}
         size={size}
@@ -38,7 +38,7 @@ export default function LineSource({ src, size, line, number }: Props) {
         maxHeightRem={STRIP_HEIGHT_REM}
         label={t('documents.lineSource', { n })}
       />
-      <p className="m-0 flex items-center gap-2 font-sans text-[0.72rem] text-[#6b5a45]">
+      <p className="m-0 flex items-center gap-2 font-sans text-[0.72rem] text-ink-subtle">
         <span>{t('documents.lineSource', { n })}</span>
         {line.confidence !== null && (
           <span className={`rounded-full px-1.5 font-semibold ${levelColors[level].chip}`}>

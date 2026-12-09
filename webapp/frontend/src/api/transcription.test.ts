@@ -167,7 +167,7 @@ describe('updatePageTranscription', () => {
     expect(transcription).toMatchObject({
       text: 'John visited Paris.',
       complete: true,
-      // Les entités sont recherchées à nouveau après une correction.
+      // Entities are detected again after a correction.
       entities: null,
     })
     expect(transcription.lines[0].confidence_source).toBe('user_change')

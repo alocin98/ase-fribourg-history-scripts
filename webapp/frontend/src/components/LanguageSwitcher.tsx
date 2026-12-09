@@ -17,7 +17,7 @@ export default function LanguageSwitcher({
 
   return (
     <div
-      className={`flex shrink-0 items-center self-center rounded-full border ${light ? 'border-[#e9d5b0]/30 bg-[#1a120b]/40 backdrop-blur-sm' : 'border-[#dfd1b9] bg-[#fffdf8]'} ${compact ? 'h-8 gap-0.5 p-0.5' : 'h-10 gap-[0.2rem] p-[0.2rem]'} ${className}`}
+      className={`flex shrink-0 items-center self-center rounded-full border ${light ? 'border-sand/30 bg-night-soft/40 backdrop-blur-sm' : 'border-line-input bg-card'} ${compact ? 'h-8 gap-0.5 p-0.5' : 'h-10 gap-[0.2rem] p-[0.2rem]'} ${className}`}
       role="group"
       aria-label={t('nav.language')}
     >
@@ -30,7 +30,7 @@ export default function LanguageSwitcher({
             lang={lng}
             aria-pressed={active}
             onClick={() => i18n.changeLanguage(lng)}
-            className={`cursor-pointer rounded-full border-0 font-sans font-bold ${compact ? 'min-w-6 px-1.5 py-0.5 text-[0.6rem]' : 'min-w-8 px-[0.45rem] py-[0.35rem] text-[0.65rem]'} ${active ? (light ? 'bg-[#e9d5b0] text-[#2a1d10]' : 'bg-[#2a1d10] text-[#f4ead8]') : light ? 'bg-transparent text-[#d9c7a6]/70 hover:text-[#f4ead8]' : 'bg-transparent text-[#8c7a62] hover:text-[#8a5a2b]'}`}
+            className={`cursor-pointer rounded-full border-0 font-sans font-bold ${compact ? 'min-w-6 px-1.5 py-0.5 text-[0.6rem]' : 'min-w-8 px-[0.45rem] py-[0.35rem] text-[0.65rem]'} ${active ? (light ? 'bg-sand text-ink' : 'bg-ink text-cream') : light ? 'bg-transparent text-gold-muted/70 hover:text-cream' : 'bg-transparent text-ink-faint hover:text-accent'}`}
           >
             {lng.toUpperCase()}
           </button>

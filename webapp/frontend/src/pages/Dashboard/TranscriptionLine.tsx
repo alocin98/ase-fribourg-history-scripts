@@ -40,7 +40,7 @@ export default function TranscriptionLine({
       <button
         ref={ref}
         type="button"
-        className={`group grid w-full cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-lg px-2 py-1 text-left font-sans text-[0.98rem] leading-7 text-[#33251a] ${active ? 'bg-[#f5ead6]' : 'hover:bg-[#faf5ec]'}`}
+        className={`group grid w-full cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-lg px-2 py-1 text-left font-sans text-[0.98rem] leading-7 text-ink-soft ${active ? 'bg-surface-highlight' : 'hover:bg-surface'}`}
         aria-haspopup="dialog"
         onMouseEnter={() => onHover(line.index)}
         onMouseLeave={() => onHover(null)}
@@ -48,7 +48,7 @@ export default function TranscriptionLine({
         onBlur={() => onHover(null)}
         onClick={() => onOpen(line.index)}
       >
-        <span className="text-right font-sans text-[0.72rem] text-[#a8957b] tabular-nums">
+        <span className="text-right font-sans text-[0.72rem] text-ink-pale tabular-nums">
           {line.index}
         </span>
         <span className="break-words whitespace-pre-wrap">
@@ -60,12 +60,12 @@ export default function TranscriptionLine({
               onEntityInspect,
             )
           ) : (
-            <span className="text-[#a8957b]">—</span>
+            <span className="text-ink-pale">—</span>
           )}
         </span>
         {line.confidence === null && line.confidence_source === 'user_change' && (
           <span
-            className="rounded-full bg-[#f4ede0] px-2 py-0.5 text-[0.7rem] font-semibold text-[#7a4d22]"
+            className="rounded-full bg-paper px-2 py-0.5 text-[0.7rem] font-semibold text-accent-strong"
             title={t('documents.editedLineHint')}
           >
             {t('documents.editedLine')}

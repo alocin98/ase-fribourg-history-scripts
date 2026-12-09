@@ -46,9 +46,92 @@
     }
   }
 
+  /*
+   * App colors. Components use these names (text-ink, bg-card, border-line...)
+   * instead of hex values, so a color is changed in one place.
+   */
+
+  /* Surfaces */
   --color-paper: #f4ede0;
+  --color-card: #fffdf8;
+  --color-surface: #faf5ec;
+  --color-surface-soft: #fcf8f0;
+  --color-surface-hover: #f1e9da;
+  --color-surface-active: #f0e2c8;
+  --color-surface-highlight: #f5ead6;
+  --color-surface-drop: #f8f0e0;
+  --color-row-hover: #f7efe1;
+  --color-cream: #f4ead8;
+  --color-cream-light: #f7efe0;
+  --color-cream-muted: #e8dcc6;
+  --color-night: #140f0a;
+  --color-night-soft: #1a120b;
+
+  /* Text */
   --color-ink: #2a1d10;
+  --color-ink-soft: #33251a;
+  --color-ink-muted: #4a3b2a;
+  --color-ink-subtle: #6b5a45;
+  --color-ink-faint: #8c7a62;
+  --color-ink-faded: #9c8a72;
+  --color-ink-pale: #a8957b;
+  --color-hint: #5d657c;
+
+  /* Brown accent */
   --color-accent: #8a5a2b;
+  --color-accent-strong: #7a4d22;
+  --color-accent-deep: #6e4520;
+  --color-accent-dark: #5e3b18;
+  --color-accent-light: #b98a52;
+
+  /* Gold and sand (landing page, underlines) */
+  --color-gold: #e3c48f;
+  --color-gold-soft: #d9b98a;
+  --color-gold-muted: #d9c7a6;
+  --color-gold-line: #dcc49c;
+  --color-sand: #e9d5b0;
+  --color-sand-light: #f4e4c4;
+
+  /* Borders */
+  --color-line: #e8dcc8;
+  --color-line-strong: #dfcfb2;
+  --color-line-soft: #efe6d6;
+  --color-line-faint: #efe5d3;
+  --color-line-row: #f6efe2;
+  --color-line-input: #dfd1b9;
+  --color-line-muted: #dccdb3;
+  --color-line-hover: #d9c19a;
+
+  /* Status */
+  --color-danger: #dc2626;
+  --color-danger-line: #f3d0d0;
+  --color-edited: #d9a441;
+  --color-edited-bg: #fffbeb;
+  --color-search-hit: #fde68a;
+
+  /* Transcription confidence levels */
+  --color-confidence-high: #10b981;
+  --color-confidence-high-text: #047857;
+  --color-confidence-high-bg: #ecfdf5;
+  --color-confidence-medium: #f59e0b;
+  --color-confidence-medium-text: #b45309;
+  --color-confidence-medium-bg: #fffbeb;
+  --color-confidence-low: #ef4444;
+  --color-confidence-low-text: #b91c1c;
+  --color-confidence-low-bg: #fef2f2;
+  --color-confidence-unknown: #71717a;
+  --color-confidence-unknown-bg: #f4f4f5;
+
+  /* Named entities */
+  --color-person: #c0789a;
+  --color-person-text: #8e3b5f;
+  --color-person-bg: #efdde3;
+  --color-date: #d9a53f;
+  --color-date-text: #a16207;
+  --color-date-bg: #f6e3b4;
+  --color-location: #6fa58a;
+  --color-location-text: #2f6b4f;
+  --color-location-bg: #d9e8de;
 }
 
 @layer base {

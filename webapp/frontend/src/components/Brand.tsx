@@ -9,10 +9,10 @@ export default function Brand({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
   return (
     <Link
       to="/"
-      className={`inline-flex min-w-0 shrink items-baseline font-serif text-[1.35rem] tracking-[0.01em] whitespace-nowrap no-underline ${light ? 'text-[#f4ead8]' : 'text-[#2a1d10]'}`}
+      className={`inline-flex min-w-0 shrink items-baseline font-serif text-[1.35rem] tracking-[0.01em] whitespace-nowrap no-underline ${light ? 'text-cream' : 'text-ink'}`}
       aria-label={t('brand.name')}
     >
-      Manuscript&nbsp;<em className={light ? 'text-[#e3c48f]' : 'text-[#8a5a2b]'}>AI</em>
+      Manuscript&nbsp;<em className={light ? 'text-gold' : 'text-accent'}>AI</em>
     </Link>
   )
 }

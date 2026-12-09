@@ -6,7 +6,7 @@ import { createDocument } from '../../api/documents'
 import type { ErrorKey } from '../../i18n'
 
 const fieldClass =
-  'mt-2 w-full rounded-xl border border-[#dccdb3] bg-[#fcf8f0] px-3.5 py-3 font-sans text-base font-normal text-[#2a1d10] outline-none placeholder:text-[#a8957b] focus:border-[#8a5a2b] focus:bg-[#fffdf8] focus:shadow-[0_0_0_3px_rgba(138,90,43,0.12)]'
+  'mt-2 w-full rounded-xl border border-line-muted bg-surface-soft px-3.5 py-3 font-sans text-base font-normal text-ink outline-none placeholder:text-ink-pale focus:border-accent focus:bg-card focus:shadow-[0_0_0_3px_rgba(138,90,43,0.12)]'
 
 // Native modal for creating a document.
 // The parent mounts it on open and unmounts it in `onClose`. Escape and backdrop clicks close it.
@@ -47,7 +47,7 @@ export default function DocumentDialog({ onClose }: { onClose: () => void }) {
     <dialog
       ref={dialogRef}
       aria-labelledby="document-dialog-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-[#e8dcc8] bg-[#fffdf8] p-6 text-left whitespace-normal text-[#2a1d10] shadow-[0_24px_60px_rgba(42,29,16,0.18)] backdrop:bg-[#2a1d10]/40 sm:p-8"
+      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-card p-6 text-left whitespace-normal text-ink shadow-[0_24px_60px_rgba(42,29,16,0.18)] backdrop:bg-ink/40 sm:p-8"
       onClose={onClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -55,15 +55,15 @@ export default function DocumentDialog({ onClose }: { onClose: () => void }) {
     >
       <h2
         id="document-dialog-title"
-        className="m-0 font-serif text-[1.4rem] leading-tight font-semibold text-[#2a1d10]"
+        className="m-0 font-serif text-[1.4rem] leading-tight font-semibold text-ink"
       >
         {t('documents.create')}
       </h2>
-      <p className="mt-2 mb-0 font-sans text-[0.95rem] leading-6 text-[#6b5a45]">
+      <p className="mt-2 mb-0 font-sans text-[0.95rem] leading-6 text-ink-subtle">
         {t('documents.createHint')}
       </p>
       <form className="mt-6" onSubmit={handleSubmit}>
-        <label className="block font-sans text-[0.85rem] font-semibold text-[#33251a]">
+        <label className="block font-sans text-[0.85rem] font-semibold text-ink-soft">
           {t('documents.name')}
           <input
             className={fieldClass}
@@ -72,7 +72,7 @@ export default function DocumentDialog({ onClose }: { onClose: () => void }) {
             autoFocus
           />
         </label>
-        <label className="mt-5 block font-sans text-[0.85rem] font-semibold text-[#33251a]">
+        <label className="mt-5 block font-sans text-[0.85rem] font-semibold text-ink-soft">
           {t('documents.description')}
           <textarea
             className={`${fieldClass} min-h-32 resize-y`}
@@ -81,21 +81,21 @@ export default function DocumentDialog({ onClose }: { onClose: () => void }) {
           />
         </label>
         {error && (
-          <p className="mt-4 mb-0 text-[0.9rem] text-[#dc2626]" role="alert">
+          <p className="mt-4 mb-0 text-[0.9rem] text-danger" role="alert">
             {t(error)}
           </p>
         )}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <button
             type="button"
-            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-5 font-sans text-[0.95rem] font-bold text-[#7a4d22]"
+            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-card px-5 font-sans text-[0.95rem] font-bold text-accent-strong"
             onClick={() => dialogRef.current?.close()}
           >
             {t('documents.cancel')}
           </button>
           <button
             type="submit"
-            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-5 font-sans text-[0.95rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-accent hover:bg-accent-deep px-5 font-sans text-[0.95rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
             disabled={isSaving}
           >
             {t('documents.save')}

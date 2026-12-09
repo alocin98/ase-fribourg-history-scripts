@@ -1,14 +1,8 @@
 import OpenSeadragon from 'openseadragon'
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
-} from 'react'
+import { useEffect, useRef, useState, type WheelEvent as ReactWheelEvent } from 'react'
 
 import type { TranscriptionLine } from '../../api/transcription'
-import { confidenceLevel, levelColors } from './transcriptionLines'
+import PageImageOverlay, { type ImageBounds } from './PageImageOverlay'
 
 type Props = {
   tileSource: string
@@ -23,34 +17,7 @@ type Props = {
   resetZoomLabel: string
 }
 
-type Bar = { line: TranscriptionLine; top: number; bottom: number }
-type ImageBounds = { left: number; top: number; width: number; height: number }
-
-function qualityBars(lines: TranscriptionLine[], height: number): Bar[] {
-  const boxes: Bar[] = []
-  for (const line of lines) {
-    if (line.bbox !== null) boxes.push({ line, top: line.bbox[1], bottom: line.bbox[3] })
-  }
-  boxes.sort((a, b) => a.top - b.top)
-
-  const gap = height * 0.004
-  return boxes.map((box, index) => {
-    let start = box.top
-    let end = box.bottom
-    if (index > 0 && boxes[index - 1].bottom > start) {
-      start = (boxes[index - 1].bottom + box.top) / 2
-    }
-    if (index < boxes.length - 1 && boxes[index + 1].top < end) {
-      end = (box.bottom + boxes[index + 1].top) / 2
-    }
-    return {
-      line: box.line,
-      top: start + gap,
-      bottom: Math.max(end - gap, start + gap),
-    }
-  })
-}
-
+// OpenSeadragon viewer for a page image, with zoom buttons and the line overlay.
 export default function PageImage({
   tileSource,
   alt,
@@ -178,10 +145,10 @@ export default function PageImage({
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-xl bg-[#faf5ec]">
+    <div className="relative h-full w-full overflow-hidden rounded-xl bg-surface">
       <div ref={viewerElement} className="absolute inset-0" aria-label={alt} />
       {hasBoxes && imageBounds && size !== null && (
-        <PageOverlay
+        <PageImageOverlay
           bounds={imageBounds}
           size={size}
           lines={lines}
@@ -192,10 +159,10 @@ export default function PageImage({
           onZoom={zoomImage}
         />
       )}
-      <div className="absolute right-3 bottom-3 z-10 flex overflow-hidden rounded-lg bg-[#fffdf8]/95 shadow-[0_2px_8px_rgba(42,29,16,0.18)]">
+      <div className="absolute right-3 bottom-3 z-10 flex overflow-hidden rounded-lg bg-card/95 shadow-[0_2px_8px_rgba(42,29,16,0.18)]">
         <button
           type="button"
-          className="grid size-9 place-items-center border-r border-[#e8dcc8] text-lg text-[#33251a] hover:bg-[#f1e9da]"
+          className="grid size-9 place-items-center border-r border-line text-lg text-ink-soft hover:bg-surface-hover"
           onClick={() => zoomBy(1.5)}
           aria-label={zoomInLabel}
         >
@@ -203,7 +170,7 @@ export default function PageImage({
         </button>
         <button
           type="button"
-          className="grid size-9 place-items-center border-r border-[#e8dcc8] text-lg text-[#33251a] hover:bg-[#f1e9da]"
+          className="grid size-9 place-items-center border-r border-line text-lg text-ink-soft hover:bg-surface-hover"
           onClick={() => zoomBy(1 / 1.5)}
           aria-label={zoomOutLabel}
         >
@@ -211,7 +178,7 @@ export default function PageImage({
         </button>
         <button
           type="button"
-          className="grid size-9 place-items-center text-xs font-semibold text-[#33251a] hover:bg-[#f1e9da]"
+          className="grid size-9 place-items-center text-xs font-semibold text-ink-soft hover:bg-surface-hover"
           onClick={resetZoom}
           aria-label={resetZoomLabel}
         >
@@ -219,146 +186,5 @@ export default function PageImage({
         </button>
       </div>
     </div>
-  )
-}
-
-function PageOverlay({
-  bounds,
-  size: [width, height],
-  lines,
-  activeIndex,
-  onHover,
-  onOpen,
-  onPan,
-  onZoom,
-}: {
-  bounds: ImageBounds
-  size: [number, number]
-  lines: TranscriptionLine[]
-  activeIndex: number | null
-  onHover: (index: number | null) => void
-  onOpen: (index: number) => void
-  onPan: (deltaX: number, deltaY: number) => void
-  onZoom: (event: ReactWheelEvent<SVGGElement>) => void
-}) {
-  const barWidth = width * 0.0135
-  const pointer = useRef<{
-    x: number
-    y: number
-    lastX: number
-    lastY: number
-    dragged: boolean
-  } | null>(null)
-
-  const startPointer = (event: ReactPointerEvent<SVGRectElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    pointer.current = {
-      x: event.clientX,
-      y: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      dragged: false,
-    }
-  }
-
-  const movePointer = (event: ReactPointerEvent<SVGRectElement>) => {
-    const current = pointer.current
-    if (!current) return
-    const deltaX = event.clientX - current.lastX
-    const deltaY = event.clientY - current.lastY
-    if (!current.dragged && Math.hypot(event.clientX - current.x, event.clientY - current.y) > 4) {
-      current.dragged = true
-    }
-    if (current.dragged && (deltaX !== 0 || deltaY !== 0)) onPan(deltaX, deltaY)
-    current.lastX = event.clientX
-    current.lastY = event.clientY
-  }
-
-  const endPointer = (event: ReactPointerEvent<SVGRectElement>, index: number) => {
-    const current = pointer.current
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    pointer.current = null
-    if (current && !current.dragged) onOpen(index)
-  }
-
-  const cancelPointer = (event: ReactPointerEvent<SVGRectElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    pointer.current = null
-  }
-
-  return (
-    <svg
-      className="pointer-events-none absolute"
-      style={{
-        left: bounds.left,
-        top: bounds.top,
-        width: bounds.width,
-        height: bounds.height,
-      }}
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="Transcription line annotations"
-    >
-      <g className="pointer-events-auto" onWheel={onZoom}>
-        {qualityBars(lines, height).map(({ line, top, bottom }) => {
-          const active = line.index === activeIndex
-          return (
-            <rect
-              key={`bar-${line.index}`}
-              className="cursor-pointer transition-opacity duration-100"
-              x={0}
-              y={top}
-              width={active ? barWidth * 1.5 : barWidth}
-              height={bottom - top}
-              rx={barWidth / 2}
-              fill={levelColors[confidenceLevel(line.confidence)].stroke}
-              opacity={activeIndex === null || active ? 1 : 0.35}
-              onMouseEnter={() => onHover(line.index)}
-              onMouseLeave={() => onHover(null)}
-              onPointerDown={startPointer}
-              onPointerMove={movePointer}
-              onPointerUp={(event) => endPointer(event, line.index)}
-              onPointerCancel={cancelPointer}
-            />
-          )
-        })}
-        {lines.map((line) => {
-          if (!line.bbox) return null
-          const [left, top, right, bottom] = line.bbox
-          const active = line.index === activeIndex
-          const stroke = levelColors[confidenceLevel(line.confidence)].stroke
-          return (
-            <rect
-              key={line.index}
-              className="cursor-pointer transition-[fill,stroke-opacity] duration-100"
-              x={left}
-              y={top}
-              width={right - left}
-              height={bottom - top}
-              rx={6}
-              fill={active ? stroke : 'transparent'}
-              fillOpacity={active ? 0.14 : 0}
-              stroke={active ? stroke : '#8a5a2b'}
-              strokeOpacity={active ? 1 : activeIndex === null ? 0.18 : 0.08}
-              strokeWidth={active ? 2 : 1}
-              vectorEffect="non-scaling-stroke"
-              onMouseEnter={() => onHover(line.index)}
-              onMouseLeave={() => onHover(null)}
-              onPointerDown={startPointer}
-              onPointerMove={movePointer}
-              onPointerUp={(event) => endPointer(event, line.index)}
-              onPointerCancel={cancelPointer}
-            />
-          )
-        })}
-      </g>
-    </svg>
   )
 }

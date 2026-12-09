@@ -21,10 +21,22 @@ export function confidenceLevel(confidence: number | null): ConfidenceLevel {
 
 // Share colors between each transcript line and its image box.
 export const levelColors: Record<ConfidenceLevel, { chip: string; stroke: string }> = {
-  high: { chip: 'bg-[#ecfdf5] text-[#047857]', stroke: '#10b981' },
-  medium: { chip: 'bg-[#fffbeb] text-[#b45309]', stroke: '#f59e0b' },
-  low: { chip: 'bg-[#fef2f2] text-[#b91c1c]', stroke: '#ef4444' },
-  unknown: { chip: 'bg-[#f4f4f5] text-[#71717a]', stroke: '#71717a' },
+  high: {
+    chip: 'bg-confidence-high-bg text-confidence-high-text',
+    stroke: 'var(--color-confidence-high)',
+  },
+  medium: {
+    chip: 'bg-confidence-medium-bg text-confidence-medium-text',
+    stroke: 'var(--color-confidence-medium)',
+  },
+  low: {
+    chip: 'bg-confidence-low-bg text-confidence-low-text',
+    stroke: 'var(--color-confidence-low)',
+  },
+  unknown: {
+    chip: 'bg-confidence-unknown-bg text-confidence-unknown',
+    stroke: 'var(--color-confidence-unknown)',
+  },
 }
 
 // Display model lines when available. For older text-only transcriptions,

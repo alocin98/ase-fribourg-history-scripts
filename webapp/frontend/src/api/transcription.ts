@@ -60,9 +60,9 @@ export type TranscriptionLine = {
   bbox: BBox | null
   // Between 0 and 1, or null if the model omitted it.
   confidence: number | null
-  // 'user_change' : texte corrigé à la main, la confiance du modèle ne s'applique plus.
+  // 'user_change': text corrected by hand, the model confidence no longer applies.
   confidence_source?: 'model' | 'user_change'
-  // Vide si le modèle n'a pas fourni le détail par mot.
+  // Empty if the model did not provide per-word details.
   words: TranscriptionWord[]
 }
 
@@ -191,14 +191,14 @@ export async function getPageTranscription(
 }
 
 // Job queued or running on the server. A null page_id means the whole document.
-// Nouveau texte d'une ligne détectée, repérée par son index.
+// New text of a detected line, identified by its index.
 export type TranscriptionLineUpdate = {
   index: number
   text: string
 }
 
-// Corrige le texte de lignes déjà détectées. Le backend reconstruit le texte de la page ;
-// si quelque chose a changé, les entités sont recherchées à nouveau (entities: null).
+// Correct the text of lines already detected. The backend rebuilds the page text;
+// if something changed, entities are detected again (entities: null).
 // Route : PATCH /documents/{id}/pages/{pageId}/transcription  { lines: [{ index, text }] }
 export async function updatePageTranscription(
   documentId: string,
@@ -216,7 +216,7 @@ export async function updatePageTranscription(
   return transcription
 }
 
-// Job encore en attente ou en cours sur le serveur (page_id null : tout le document).
+// Job still queued or running on the server (page_id null: the whole document).
 export type ActiveTranscriptionJob = {
   job_id: string
   status: string

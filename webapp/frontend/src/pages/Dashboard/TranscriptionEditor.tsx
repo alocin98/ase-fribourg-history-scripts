@@ -6,15 +6,15 @@ import type { TranscriptionLine, TranscriptionLineUpdate } from '../../api/trans
 type Props = {
   lines: TranscriptionLine[]
   saving: boolean
-  // Message d'erreur déjà traduit, null s'il n'y en a pas.
+  // Error message already translated, or null if there is none.
   error: string | null
-  // Reçoit seulement les lignes dont le texte a changé.
+  // Receives only the lines whose text changed.
   onSave: (updates: TranscriptionLineUpdate[]) => void
   onCancel: () => void
 }
 
-// Formulaire de correction de la transcription : un champ par ligne détectée.
-// Seules les lignes modifiées sont envoyées au backend.
+// Transcription correction form: one field per detected line.
+// Only the modified lines are sent to the backend.
 export default function TranscriptionEditor({ lines, saving, error, onSave, onCancel }: Props) {
   const { t } = useTranslation()
   const formId = useId()
@@ -52,7 +52,7 @@ export default function TranscriptionEditor({ lines, saving, error, onSave, onCa
         }
       }}
     >
-      <p className="mt-3 mb-0 shrink-0 font-sans text-[0.8rem] leading-5 text-[#6b5a45]">
+      <p className="mt-3 mb-0 shrink-0 font-sans text-[0.8rem] leading-5 text-ink-subtle">
         {t('documents.editTranscription.hint')}
       </p>
       <ol className="mt-3 mb-0 grid min-h-0 flex-1 list-none content-start gap-1.5 overflow-y-auto p-0 pr-1">
@@ -67,7 +67,7 @@ export default function TranscriptionEditor({ lines, saving, error, onSave, onCa
             >
               <label
                 htmlFor={inputId}
-                className="pt-2 text-right font-sans text-[0.72rem] text-[#a8957b] tabular-nums"
+                className="pt-2 text-right font-sans text-[0.72rem] text-ink-pale tabular-nums"
               >
                 <span className="sr-only">
                   {t('documents.editTranscription.lineLabel', { n: line.index })}
@@ -80,13 +80,13 @@ export default function TranscriptionEditor({ lines, saving, error, onSave, onCa
                 value={value}
                 disabled={saving}
                 spellCheck={false}
-                className={`field-sizing-content min-h-9 w-full resize-none rounded-lg border px-2.5 py-1.5 font-sans text-[0.95rem] leading-6 text-[#33251a] outline-none focus:border-[#8a5a2b] focus:ring-2 focus:ring-[#8a5a2b]/20 disabled:opacity-60 ${changed ? 'border-[#d9a441] bg-[#fffbeb]' : 'border-[#e8dcc8] bg-[#fffdf8]'}`}
+                className={`field-sizing-content min-h-9 w-full resize-none rounded-lg border px-2.5 py-1.5 font-sans text-[0.95rem] leading-6 text-ink-soft outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-60 ${changed ? 'border-edited bg-edited-bg' : 'border-line bg-card'}`}
                 onChange={(event) => {
                   const next = event.target.value
                   setDrafts((current) => ({ ...current, [line.index]: next }))
                 }}
                 onKeyDown={(event) => {
-                  // Une ligne détectée reste une seule ligne : Entrée enregistre au lieu d'ajouter un saut.
+                  // A detected line stays a single line: Enter saves instead of adding a line break.
                   if (event.key === 'Enter') {
                     event.preventDefault()
                     event.currentTarget.form?.requestSubmit()
@@ -98,17 +98,17 @@ export default function TranscriptionEditor({ lines, saving, error, onSave, onCa
         })}
       </ol>
       {error && (
-        <p className="mt-3 mb-0 shrink-0 text-[0.85rem] text-[#dc2626]" role="alert">
+        <p className="mt-3 mb-0 shrink-0 text-[0.85rem] text-danger" role="alert">
           {error}
         </p>
       )}
       <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2">
-        <span className="mr-auto font-sans text-[0.75rem] text-[#6b5a45]" aria-live="polite">
+        <span className="mr-auto font-sans text-[0.75rem] text-ink-subtle" aria-live="polite">
           {t('documents.editTranscription.changed', { count: changes.length })}
         </span>
         <button
           type="button"
-          className="inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-4 font-sans text-[0.8rem] font-bold text-[#7a4d22] disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-card px-4 font-sans text-[0.8rem] font-bold text-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
           disabled={saving}
           onClick={onCancel}
         >
@@ -116,7 +116,7 @@ export default function TranscriptionEditor({ lines, saving, error, onSave, onCa
         </button>
         <button
           type="submit"
-          className="inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#8a5a2b] px-4 font-sans text-[0.8rem] font-bold text-white hover:bg-[#6e4520] disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full bg-accent px-4 font-sans text-[0.8rem] font-bold text-white hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60"
           disabled={saving || changes.length === 0}
           aria-busy={saving}
         >

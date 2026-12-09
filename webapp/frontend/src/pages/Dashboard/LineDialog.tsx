@@ -19,7 +19,7 @@ type Props = {
 }
 
 const navButtonClass =
-  'grid size-9 cursor-pointer place-items-center rounded-full border border-[#e8dcc8] bg-[#fffdf8] text-[#4a3b2a] hover:border-[#8a5a2b] hover:text-[#8a5a2b] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#e8dcc8] disabled:hover:text-[#4a3b2a]'
+  'grid size-9 cursor-pointer place-items-center rounded-full border border-line bg-card text-ink-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink-muted'
 
 function Chevron({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -76,7 +76,7 @@ export default function LineDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="m-auto w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-[#e8dcc8] bg-[#fffdf8] p-0 text-left text-[#2a1d10] shadow-[0_24px_60px_rgba(42,29,16,0.18)] backdrop:bg-[#2a1d10]/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-line bg-card p-0 text-left text-ink shadow-[0_24px_60px_rgba(42,29,16,0.18)] backdrop:bg-ink/40"
       onClose={onClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -86,9 +86,9 @@ export default function LineDialog({
         if (event.key === 'ArrowRight' && next) onNavigate(next.index)
       }}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[#f1e9da] px-5 py-3.5 sm:px-6">
+      <div className="flex items-center justify-between gap-3 border-b border-surface-hover px-5 py-3.5 sm:px-6">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <h2 id={titleId} className="m-0 font-serif text-[1.1rem] font-semibold text-[#2a1d10]">
+          <h2 id={titleId} className="m-0 font-serif text-[1.1rem] font-semibold text-ink">
             {t('documents.lineDialog.title', { n: number, total: total ?? lines.length })}
           </h2>
           {line.confidence !== null && (
@@ -166,7 +166,7 @@ function LineDetail({
   return (
     <div className="flex max-h-[calc(100dvh-8rem)] flex-col gap-5 overflow-y-auto px-5 py-5 sm:px-6">
       {line.bbox && size && (
-        <div className="flex justify-center rounded-xl bg-[#faf5ec] px-4 py-6">
+        <div className="flex justify-center rounded-xl bg-surface px-4 py-6">
           <LineCrop
             src={src}
             size={size}
@@ -177,13 +177,13 @@ function LineDetail({
         </div>
       )}
 
-      <p className="m-0 text-center font-sans text-[1.3rem] leading-10 text-[#2a1d10]">
+      <p className="m-0 text-center font-sans text-[1.3rem] leading-10 text-ink">
         {line.words.length > 0
           ? line.words.map((word, i) => (
               <span key={i}>
                 {i > 0 && ' '}
                 <span
-                  className={`rounded px-0.5 underline decoration-[3px] underline-offset-[6px] transition-colors duration-100 ${hoveredWord === i ? 'bg-[#f5ead6]' : ''}`}
+                  className={`rounded px-0.5 underline decoration-[3px] underline-offset-[6px] transition-colors duration-100 ${hoveredWord === i ? 'bg-surface-highlight' : ''}`}
                   style={{
                     textDecorationColor: levelColors[confidenceLevel(word.confidence)].stroke,
                   }}
@@ -198,16 +198,16 @@ function LineDetail({
       </p>
 
       <section>
-        <h3 className="m-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#6b5a45] uppercase">
+        <h3 className="m-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-ink-subtle uppercase">
           {t('documents.lineDialog.words')}
         </h3>
         {line.words.length === 0 ? (
-          <p className="mt-2 mb-0 font-sans text-[0.85rem] text-[#a8957b]">
+          <p className="mt-2 mb-0 font-sans text-[0.85rem] text-ink-pale">
             {t('documents.lineDialog.noWords')}
           </p>
         ) : (
           <>
-            <p className="mt-1 mb-0 font-sans text-[0.78rem] text-[#6b5a45]">
+            <p className="mt-1 mb-0 font-sans text-[0.78rem] text-ink-subtle">
               {t('documents.lineDialog.wordsHint')}
             </p>
             <ol className="mt-3 mb-0 flex list-none flex-wrap gap-2 p-0">
@@ -217,21 +217,19 @@ function LineDetail({
                 return (
                   <li
                     key={i}
-                    className={`flex min-w-[5.5rem] flex-col gap-1.5 rounded-lg px-2.5 py-2 font-sans transition-colors duration-100 ${hoveredWord === i ? 'bg-[#f5ead6] shadow-[inset_0_0_0_1px_#dcc49c]' : 'bg-[#faf5ec]'}`}
+                    className={`flex min-w-[5.5rem] flex-col gap-1.5 rounded-lg px-2.5 py-2 font-sans transition-colors duration-100 ${hoveredWord === i ? 'bg-surface-highlight shadow-[inset_0_0_0_1px_var(--color-gold-line)]' : 'bg-surface'}`}
                     onMouseEnter={() => setHoveredWord(i)}
                     onMouseLeave={() => setHoveredWord(null)}
                   >
                     <span className="flex items-baseline justify-between gap-3">
-                      <span className="text-[0.92rem] font-semibold text-[#2a1d10]">
-                        {word.text}
-                      </span>
+                      <span className="text-[0.92rem] font-semibold text-ink">{word.text}</span>
                       <span
                         className={`text-[0.72rem] font-semibold tabular-nums ${levelColors[wordLevel].chip} rounded-full px-1.5`}
                       >
                         {percent} %
                       </span>
                     </span>
-                    <span className="h-1 overflow-hidden rounded-full bg-[#e8dcc8]">
+                    <span className="h-1 overflow-hidden rounded-full bg-line">
                       <span
                         className="block h-full rounded-full"
                         style={{

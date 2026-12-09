@@ -16,7 +16,7 @@ function SessionGate({ children, redirectTo }: { children: ReactNode; redirectTo
   const { t } = useTranslation()
   if (!ready) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#f4ede0] font-sans text-[#6b5a45]">
+      <div className="grid min-h-dvh place-items-center bg-paper font-sans text-ink-subtle">
         {t('common.loading')}
       </div>
     )

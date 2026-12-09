@@ -77,8 +77,8 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
 
   return (
     <DocumentsContext.Provider value={{ owned, shared }}>
-      <div className="flex h-dvh flex-col overflow-hidden bg-[#f4ede0] font-sans text-[#2a1d10]">
-        <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#e8dcc8] bg-[#fffdf8] px-5 py-3 max-[640px]:px-3">
+      <div className="flex h-dvh flex-col overflow-hidden bg-paper font-sans text-ink">
+        <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-card px-5 py-3 max-[640px]:px-3">
           <Brand />
           {documentId && (
             <>
@@ -98,10 +98,10 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
                 to="/app/documents"
                 end
                 className={({ isActive }) =>
-                  `px-2 py-1.5 font-sans text-[0.88rem] font-semibold underline decoration-[#dcc49c] underline-offset-[4px] ${
+                  `px-2 py-1.5 font-sans text-[0.88rem] font-semibold underline decoration-gold-line underline-offset-[4px] ${
                     isActive
-                      ? 'text-[#5e3b18] decoration-[#7a4d22]'
-                      : 'text-[#4a3b2a] hover:text-[#5e3b18] hover:decoration-[#7a4d22]'
+                      ? 'text-accent-dark decoration-accent-strong'
+                      : 'text-ink-muted hover:text-accent-dark hover:decoration-accent-strong'
                   }`
                 }
               >
@@ -111,7 +111,7 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
             <LanguageSwitcher compact />
             <button
               type="button"
-              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-2.5 font-sans text-[0.72rem] font-bold text-[#7a4d22] hover:bg-[#8a5a2b] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-line-strong bg-card px-2.5 font-sans text-[0.72rem] font-bold text-accent-strong hover:bg-accent hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
               onClick={handleLogout}
               disabled={isLeaving}
             >
@@ -127,10 +127,7 @@ export default function DocumentsFrame({ children }: { children: ReactNode }) {
           </HeaderMenu>
         </header>
         {logoutFailed && (
-          <p
-            className="m-0 bg-[#fffdf8] px-5 pb-2 text-right text-[0.85rem] text-[#dc2626]"
-            role="alert"
-          >
+          <p className="m-0 bg-card px-5 pb-2 text-right text-[0.85rem] text-danger" role="alert">
             {t('errors.server')}
           </p>
         )}

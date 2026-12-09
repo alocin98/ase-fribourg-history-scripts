@@ -68,7 +68,7 @@ function Fragment({
       tabIndex={0}
       aria-haspopup="dialog"
       style={{ marginLeft }}
-      className={`cursor-pointer rounded-[3px] px-0.5 box-decoration-clone transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a2b]/40 ${active ? 'bg-[#f0e2c8]' : 'hover:bg-[#f7efe1]'} ${low ? 'underline decoration-[#ef4444]/60 decoration-dotted decoration-[1.5px] underline-offset-[5px]' : ''}`}
+      className={`cursor-pointer rounded-[3px] px-0.5 box-decoration-clone transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${active ? 'bg-surface-active' : 'hover:bg-row-hover'} ${low ? 'underline decoration-confidence-low/60 decoration-dotted decoration-[1.5px] underline-offset-[5px]' : ''}`}
       title={
         line.confidence !== null
           ? t('documents.confidence', { value: confidencePercent(line.confidence) })
@@ -93,7 +93,7 @@ function Fragment({
           onEntityInspect,
         )
       ) : (
-        <span className="text-[#a8957b]">—</span>
+        <span className="text-ink-pale">—</span>
       )}
     </span>
   )
@@ -120,7 +120,7 @@ export default function PageTranscript({
 
   return (
     <div
-      className="grid font-sans text-[0.98rem] leading-7 text-[#33251a]"
+      className="grid font-sans text-[0.98rem] leading-7 text-ink-soft"
       style={{
         gridTemplateColumns: tracks.join(' '),
         gridTemplateRows: `repeat(${layout.slots}, minmax(1.75rem, auto))`,
@@ -129,7 +129,7 @@ export default function PageTranscript({
       {layout.columns.map((column, c) => (
         <ol
           key={c}
-          className={`m-0 grid list-none p-0 ${c > 0 ? 'ml-4 border-l border-[#efe5d3] pl-4' : ''}`}
+          className={`m-0 grid list-none p-0 ${c > 0 ? 'ml-4 border-l border-line-faint pl-4' : ''}`}
           style={{ gridColumn: c + 1, gridRow: '1 / -1', gridTemplateRows: 'subgrid' }}
         >
           {column.rows.map((row) => (
