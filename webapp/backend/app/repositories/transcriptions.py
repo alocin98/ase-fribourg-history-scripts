@@ -111,6 +111,34 @@ class TranscriptionRepository:
         )
         return list(result.all())
 
+    async def count_active_jobs_for_owner(self, owner_id: UUID) -> int:
+        return await self.session.scalar(
+            select(func.count())
+            .select_from(TranscriptionJob)
+            .where(
+                TranscriptionJob.owner_id == owner_id,
+                TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+        )
+
+    async def has_active_job(self, document_id: UUID, page_id: UUID | None) -> bool:
+        """Is a job for this page (or, with page_id=None, a document job) running?"""
+        page_condition = (
+            TranscriptionJob.page_id.is_(None)
+            if page_id is None
+            else TranscriptionJob.page_id == page_id
+        )
+        job_id = await self.session.scalar(
+            select(TranscriptionJob.id)
+            .where(
+                TranscriptionJob.document_id == document_id,
+                page_condition,
+                TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+            .limit(1)
+        )
+        return job_id is not None
+
     async def fail_unfinished_transcription_jobs(self) -> int:
         result = await self.session.execute(
             update(TranscriptionJob)

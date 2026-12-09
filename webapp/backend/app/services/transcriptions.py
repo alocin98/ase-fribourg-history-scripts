@@ -10,6 +10,17 @@ from app.models.transcriptions import (
 from app.repositories.documents import DocumentRepository
 from app.repositories.transcriptions import TranscriptionRepository
 
+# Each job can keep the ML backend busy for minutes: limit how many one user runs.
+MAX_ACTIVE_JOBS_PER_USER = 5
+
+
+class JobAlreadyRunningError(Exception):
+    """The same document (or page) is already being transcribed."""
+
+
+class TooManyJobsError(Exception):
+    """The user already has MAX_ACTIVE_JOBS_PER_USER unfinished jobs."""
+
 
 @dataclass
 class PageResult:
@@ -34,9 +45,21 @@ class TranscriptionService:
         self.document_repository = document_repository
         self.repository = repository
 
+    async def _check_can_start(
+        self, *, document_id: UUID, page_id: UUID | None, owner_id: UUID
+    ) -> None:
+        if await self.repository.has_active_job(document_id, page_id):
+            raise JobAlreadyRunningError
+        active = await self.repository.count_active_jobs_for_owner(owner_id)
+        if active >= MAX_ACTIVE_JOBS_PER_USER:
+            raise TooManyJobsError
+
     async def create_document_job(
         self, *, document_id: UUID, owner_id: UUID
     ) -> TranscriptionJob:
+        await self._check_can_start(
+            document_id=document_id, page_id=None, owner_id=owner_id
+        )
         job = await self.repository.create_document_transcription_job(
             document_id=document_id,
             owner_id=owner_id,
@@ -47,6 +70,9 @@ class TranscriptionService:
     async def create_page_job(
         self, *, document_id: UUID, page_id: UUID, owner_id: UUID
     ) -> TranscriptionJob:
+        await self._check_can_start(
+            document_id=document_id, page_id=page_id, owner_id=owner_id
+        )
         job = await self.repository.create_page_transcription_job(
             document_id=document_id,
             page_id=page_id,
