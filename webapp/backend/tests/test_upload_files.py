@@ -5,6 +5,7 @@ from zipfile import ZipFile
 
 import fitz
 import pytest
+
 from fastapi import HTTPException, UploadFile
 from PIL import Image
 from pydantic import ValidationError
