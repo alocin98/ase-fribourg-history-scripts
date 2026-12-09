@@ -13,7 +13,12 @@ from app.api.routes.transcriptions import (
 )
 from app.models.documents import DocumentAccessRole
 from app.models.transcriptions import TranscriptionJobStatus
-from app.services.transcriptions import TranscriptionService
+from app.services.transcriptions import (
+    InvalidTranscriptionLineError,
+    TranscriptionLinesUnavailableError,
+    TranscriptionService,
+)
+from app.workers import transcription as transcription_worker
 
 
 def document_service(exists=True, role=DocumentAccessRole.VIEWER):
@@ -128,9 +133,118 @@ async def test_fail_unfinished_jobs_commits():
     repository.commit.assert_awaited_once()
 
 
+async def test_update_page_lines_rebuilds_text_and_marks_user_changes():
+    transcription = SimpleNamespace(
+        id=uuid4(),
+        page_id=uuid4(),
+        text="First line\nSecond line",
+        lines=[
+            {
+                "index": 1,
+                "text": "First line",
+                "bbox": [1, 2, 3, 4],
+                "confidence": 0.9,
+                "words": [{"text": "First", "confidence": 0.9}],
+            },
+            {
+                "index": 2,
+                "text": "Second line",
+                "bbox": [5, 6, 7, 8],
+                "confidence": 0.8,
+                "words": [{"text": "Second", "confidence": 0.8}],
+            },
+        ],
+        image_width=100,
+        image_height=200,
+    )
+    repository = SimpleNamespace(
+        get_page_transcription_by_page_id=AsyncMock(return_value=transcription),
+        delete_transcription_entities=AsyncMock(),
+        commit=AsyncMock(),
+    )
+    service = TranscriptionService(SimpleNamespace(), repository)
+
+    result = await service.update_page_lines(
+        page_id=transcription.page_id,
+        line_updates=[{"index": 2, "text": "Corrected line"}],
+    )
+
+    assert result is not None
+    updated, changed = result
+    assert changed is True
+    assert updated.text == "First line\nCorrected line"
+    assert updated.lines[0]["confidence"] == 0.9
+    assert updated.lines[1]["confidence"] is None
+    assert updated.lines[1]["confidence_source"] == "user_change"
+    assert updated.lines[1]["words"] == []
+    repository.delete_transcription_entities.assert_awaited_once_with(
+        [transcription.id]
+    )
+    repository.commit.assert_awaited_once()
+
+
+async def test_update_page_lines_rejects_unknown_index_and_missing_lines():
+    transcription = SimpleNamespace(id=uuid4(), lines=[{"index": 1, "text": "Line"}])
+    repository = SimpleNamespace(
+        get_page_transcription_by_page_id=AsyncMock(return_value=transcription),
+        delete_transcription_entities=AsyncMock(),
+        commit=AsyncMock(),
+    )
+    service = TranscriptionService(SimpleNamespace(), repository)
+
+    with pytest.raises(InvalidTranscriptionLineError):
+        await service.update_page_lines(
+            page_id=uuid4(),
+            line_updates=[{"index": 2, "text": "Unknown"}],
+        )
+
+    transcription.lines = None
+    with pytest.raises(TranscriptionLinesUnavailableError):
+        await service.update_page_lines(
+            page_id=uuid4(),
+            line_updates=[{"index": 1, "text": "Updated"}],
+        )
+    repository.commit.assert_not_awaited()
+
+
 @asynccontextmanager
 async def fake_session_factory():
-    yield SimpleNamespace()
+    yield SimpleNamespace(rollback=AsyncMock())
+
+
+async def test_entity_recognition_worker_does_not_run_ocr(monkeypatch):
+    job_id = uuid4()
+    job = SimpleNamespace(id=job_id, page_id=uuid4())
+    transcription = SimpleNamespace(id=uuid4(), text="Corrected text")
+    page = SimpleNamespace(id=job.page_id)
+    service = SimpleNamespace(
+        get_worker_job=AsyncMock(return_value=job),
+        start_job=AsyncMock(return_value=job),
+        get_page_for_worker=AsyncMock(return_value=(page, transcription, None)),
+        save_page_entities_if_text_matches=AsyncMock(return_value=True),
+        complete_job=AsyncMock(),
+        fail_job=AsyncMock(),
+    )
+    recognize = AsyncMock(return_value=[{"text": "Corrected", "start": 0, "end": 9}])
+    monkeypatch.setattr(transcription_worker, "session_factory", fake_session_factory)
+    monkeypatch.setattr(transcription_worker, "get_service", lambda _session: service)
+    monkeypatch.setattr(transcription_worker, "recognize_entities", recognize)
+    monkeypatch.setattr(
+        transcription_worker,
+        "transcribe_image",
+        AsyncMock(side_effect=AssertionError("OCR must not run")),
+    )
+
+    await transcription_worker.recognize_page_entities(job_id)
+
+    recognize.assert_awaited_once_with("Corrected text")
+    service.save_page_entities_if_text_matches.assert_awaited_once_with(
+        transcription_id=transcription.id,
+        text="Corrected text",
+        entities=recognize.return_value,
+    )
+    service.complete_job.assert_awaited_once_with(job_id)
+    service.fail_job.assert_not_awaited()
 
 
 async def test_startup_fails_jobs_interrupted_by_a_restart(monkeypatch):

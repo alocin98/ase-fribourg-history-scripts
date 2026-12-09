@@ -70,6 +70,7 @@ async def update_current_user(
 @router.get(
     "/me",
     response_model=UserRead,
+    dependencies=[Security(csrf_header)],
     name="Read Current User",
     description="Read the current user's information.",
     status_code=status.HTTP_200_OK,

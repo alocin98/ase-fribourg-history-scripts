@@ -15,6 +15,7 @@ export function newUser() {
     name: 'Smoke Tester',
     email: `smoke-${id}@example.com`,
     password: `Smoke-${id}`,
+    password_confirmation: `Smoke-${id}`,
   }
 }
 

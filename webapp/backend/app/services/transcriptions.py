@@ -11,6 +11,14 @@ from app.repositories.documents import DocumentRepository
 from app.repositories.transcriptions import TranscriptionRepository
 
 
+class TranscriptionLinesUnavailableError(Exception):
+    pass
+
+
+class InvalidTranscriptionLineError(Exception):
+    pass
+
+
 @dataclass
 class PageResult:
     """What the worker produced for a page, ready to be saved."""
@@ -136,6 +144,59 @@ class TranscriptionService:
             image_height=image_height,
         )
         await self.repository.commit()
+
+    async def update_page_lines(
+        self,
+        *,
+        page_id: UUID,
+        line_updates: list[dict[str, int | str]],
+    ) -> tuple[PageTranscription, bool] | None:
+        transcription = await self.repository.get_page_transcription_by_page_id(page_id)
+        if transcription is None:
+            return None
+        if not transcription.lines:
+            raise TranscriptionLinesUnavailableError
+
+        updated_lines = [dict(line) for line in transcription.lines]
+        lines_by_index = {line["index"]: line for line in updated_lines}
+        requested_indexes = {line["index"] for line in line_updates}
+        if not requested_indexes.issubset(lines_by_index):
+            raise InvalidTranscriptionLineError
+
+        changed = False
+        for update in line_updates:
+            line = lines_by_index[update["index"]]
+            if line["text"] == update["text"]:
+                continue
+            line["text"] = update["text"]
+            line["confidence"] = None
+            line["confidence_source"] = "user_change"
+            line["words"] = []
+            changed = True
+
+        if changed:
+            transcription.lines = updated_lines
+            transcription.text = "\n".join(str(line["text"]) for line in updated_lines)
+            await self.repository.delete_transcription_entities([transcription.id])
+            await self.repository.commit()
+
+        return transcription, changed
+
+    async def save_page_entities_if_text_matches(
+        self,
+        *,
+        transcription_id: UUID,
+        text: str | None,
+        entities: list[dict],
+    ) -> bool:
+        saved = await self.repository.save_page_entities_if_text_matches(
+            transcription_id=transcription_id,
+            text=text,
+            entities=entities,
+        )
+        if saved:
+            await self.repository.commit()
+        return saved
 
     async def save_page_results(self, results: list[PageResult]) -> None:
         """Save the transcriptions and their entities in a single transaction."""

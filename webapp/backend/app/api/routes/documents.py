@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     File,
     HTTPException,
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.csrf import csrf_header
+from app.api.dependencies.image_files import upload_single_image
 from app.api.dependencies.injection import (
     DocumentServiceDep,
     TranscriptionServiceDep,
@@ -37,7 +39,10 @@ from app.api.schemas.documents import (
     PageRead,
     UserDocumentsRead,
 )
-from app.api.schemas.transcriptions import PageTranscriptionRead
+from app.api.schemas.transcriptions import (
+    PageTranscriptionRead,
+    PageTranscriptionUpdate,
+)
 from app.infrastructure.database.session import get_db
 from app.infrastructure.storage.s3 import (
     delete_file,
@@ -47,6 +52,11 @@ from app.infrastructure.storage.s3 import (
 from app.models.documents import Document, DocumentAccessRole, DocumentShareRole
 from app.models.user import User
 from app.services.documents import DocumentService
+from app.services.transcriptions import (
+    InvalidTranscriptionLineError,
+    TranscriptionLinesUnavailableError,
+)
+from app.workers.queue import enqueue_page_entity_recognition
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -111,7 +121,7 @@ async def create_document(
     response_model=DocumentUploadResponse,
     dependencies=[Security(csrf_header)],
     name="upload_files_to_document",
-    description="Upload a ZIP of images or a PDF to an existing document.",
+    description="Upload a ZIP, PDF, or single JPG/PNG image to an existing document.",
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_files_to_document(
@@ -131,15 +141,18 @@ async def upload_files_to_document(
     try:
         filename = file.filename or ""
         suffix = filename.rsplit(".", maxsplit=1)[-1].lower() if "." in filename else ""
-        if suffix not in {"zip", "pdf"}:
+        if suffix not in {"zip", "pdf", "jpg", "jpeg", "png"}:
             raise HTTPException(
-                status_code=400, detail="Only ZIP and PDF files are accepted"
+                status_code=400,
+                detail="Only ZIP, PDF, JPG, and PNG files are accepted",
             )
 
         if suffix == "zip":
             pages = await extract_and_upload_pages(file, document_id)
-        else:
+        elif suffix == "pdf":
             pages = await extract_and_upload_pdf_pages(file, document_id)
+        else:
+            pages = [await upload_single_image(file, document_id)]
 
         # Serialize page numbering across workers without holding a lock during upload.
         locked_id = await session.scalar(
@@ -203,6 +216,33 @@ async def delete_document(
     if not await service.delete(document_id, current_user.id):
         raise HTTPException(status_code=403, detail="Owner access required")
     await delete_prefix(f"{document_id}/")
+
+
+@router.delete(
+    "/{document_id}/pages/{page_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Security(csrf_header)],
+)
+async def delete_document_page(
+    document_id: UUID,
+    page_id: UUID,
+    service: DocumentServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> None:
+    await require_document_access(
+        service,
+        document_id,
+        current_user.id,
+        DocumentAccessRole.EDITOR,
+    )
+    image_key = await service.delete_page(
+        document_id=document_id,
+        page_id=page_id,
+        user_id=current_user.id,
+    )
+    if image_key is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    await delete_file(image_key)
 
 
 @router.get(
@@ -392,6 +432,7 @@ async def list_document_pages(
 @router.get(
     "/{document_id}/pages/{page_id}",
     name="get_page",
+    dependencies=[Security(csrf_header)],
     description="Get a specific page of a document owned by the current user.",
     status_code=status.HTTP_200_OK,
 )
@@ -426,6 +467,7 @@ async def get_document_page(
 @router.get(
     "/{document_id}/pages/{page_id}/transcription",
     name="get_page_transcription",
+    dependencies=[Security(csrf_header)],
     description="Get the transcription of a specific page of a document owned by the current user.",
     status_code=status.HTTP_200_OK,
     response_model=PageTranscriptionRead,
@@ -460,6 +502,81 @@ async def get_page_transcription(
         image_width=transcription.image_width,
         image_height=transcription.image_height,
         entities=entities.entities if entities is not None else None,
+    )
+
+
+@router.patch(
+    "/{document_id}/pages/{page_id}/transcription",
+    response_model=PageTranscriptionRead,
+    dependencies=[Security(csrf_header)],
+    name="update_page_transcription_lines",
+    description="Update detected line text and rebuild the page transcription.",
+)
+async def update_page_transcription_lines(
+    document_id: UUID,
+    page_id: UUID,
+    data: PageTranscriptionUpdate,
+    background_tasks: BackgroundTasks,
+    service: DocumentServiceDep,
+    transcription_service: TranscriptionServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> PageTranscriptionRead:
+    await require_document_access(
+        service,
+        document_id,
+        current_user.id,
+        DocumentAccessRole.EDITOR,
+    )
+    page = await service.get_owned_page(
+        document_id=document_id,
+        page_id=page_id,
+        user_id=current_user.id,
+    )
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+
+    try:
+        updated = await transcription_service.update_page_lines(
+            page_id=page_id,
+            line_updates=[line.model_dump() for line in data.lines],
+        )
+    except TranscriptionLinesUnavailableError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="This page has no detected lines to update",
+        ) from error
+    except InvalidTranscriptionLineError as error:
+        raise HTTPException(
+            status_code=422,
+            detail="An updated line index does not exist",
+        ) from error
+
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Transcription not found")
+    transcription, changed = updated
+
+    entities = None
+    if changed:
+        job = await transcription_service.create_page_job(
+            document_id=document_id,
+            page_id=page_id,
+            owner_id=current_user.id,
+        )
+        enqueue_page_entity_recognition(background_tasks, job.id)
+    else:
+        found = await transcription_service.get_page_transcription_with_entities(
+            page_id
+        )
+        if found is not None and found[1] is not None:
+            entities = found[1].entities
+
+    return PageTranscriptionRead(
+        page_id=transcription.page_id,
+        text=transcription.text,
+        lines=transcription.lines,
+        image_width=transcription.image_width,
+        image_height=transcription.image_height,
+        entities=entities,
     )
 
 

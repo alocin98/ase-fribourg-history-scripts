@@ -202,9 +202,10 @@ With the default `API_STR=/api`, the main endpoints are:
 | `POST` | `/api/logout` | Revoke the current session |
 | `GET` | `/api/documents/me` | List the current user's documents |
 | `POST` | `/api/documents/` | Create document metadata |
-| `POST` | `/api/documents/{document_id}` | Upload a ZIP of images or a PDF |
+| `POST` | `/api/documents/{document_id}` | Upload a ZIP, PDF, or single JPG/PNG image |
 | `GET` | `/api/documents/{id}/pages` | List document pages with pagination |
 | `GET` | `/api/documents/{id}/pages/{page_id}` | Retrieve a page image |
+| `DELETE` | `/api/documents/{id}/pages/{page_id}` | Delete a page and its linked data |
 | `GET` | `/api/documents/{id}/pages/{page_id}/transcription` | Read a page transcription |
 | `GET` | `/api/documents/{id}/download` | Download the original ZIP |
 | `DELETE` | `/api/documents/{id}` | Delete a document and its pages |
@@ -221,10 +222,13 @@ Authentication uses an HTTP-only session cookie. State-changing requests are
 protected by CSRF middleware and should send the token from the CSRF cookie in
 the `X-CSRF-Token` header.
 
-Uploads must be PDF files or ZIP files containing at least one image. PDF pages
-are rendered to images. Supported image extensions in a ZIP are `.jpg`, `.jpeg`,
-`.png`, `.webp`, `.tif`, and `.tiff`; ZIP paths are checked for traversal, and an
-archive may contain at most 1,000 files.
+Uploads may be ZIP or PDF files, or a single `.jpg`, `.jpeg`, or `.png` image.
+ZIP files must contain at least one readable image; supported image extensions
+are `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, and `.tiff`. ZIP paths are checked
+for traversal, and an archive may contain at most 1,000 files. Registration
+requires a valid email address, matching password and confirmation, and a
+12-character password containing uppercase and lowercase letters, a number,
+and a symbol.
 
 ## API documentation and database access
 

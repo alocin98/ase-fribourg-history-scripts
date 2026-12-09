@@ -210,6 +210,9 @@ class DocumentRepository:
     async def get_page(self, page_id: UUID) -> Page | None:
         return await self.session.scalar(select(Page).where(Page.id == page_id))
 
+    async def delete_page(self, page: Page) -> None:
+        await self.session.delete(page)
+
     async def delete(self, document: Document) -> None:
         await self.session.execute(delete(Page).where(Page.document_id == document.id))
         await self.session.delete(document)

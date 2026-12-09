@@ -14,6 +14,7 @@ import { ApiError } from '../../api/client'
 import {
   canEditDocument,
   deleteDocument,
+  deletePage,
   exportDocumentPdf,
   getDocument,
   isDocumentOwner,
@@ -32,13 +33,16 @@ import {
   transcribeDocument,
   transcribePage,
   TranscriptionJobNotFoundError,
+  updatePageTranscription,
   waitForDocumentTranscription,
   waitForPageTranscription,
   type EntitySummary,
   type PageTranscription,
   type RecognizedEntity,
   type TranscriptionLine as TranscriptionLineData,
+  type TranscriptionLineUpdate,
 } from '../../api/transcription'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import DocumentActions from './DocumentActions'
 import DocumentsFrame from './DocumentsFrame'
 import ShareDialog from './ShareDialog'
@@ -48,6 +52,7 @@ import PageImage from './PageImage'
 import PageTranscript from './PageTranscript'
 import PageRating from './PageRating'
 import TranscriptionLine from './TranscriptionLine'
+import TranscriptionEditor from './TranscriptionEditor'
 import DocumentRating from './DocumentRating'
 import EntitiesToggle from './EntitiesToggle'
 import {
@@ -121,6 +126,15 @@ export default function DocumentOverviewPage() {
   const [exportError, setExportError] = useState(false)
   const [isShareOpen, setIsShareOpen] = useState(false)
   // undefined before loading, null for no transcription, or the saved transcription object.
+  // Image dont la suppression attend une confirmation, puis suppression en cours.
+  const [pageToDelete, setPageToDelete] = useState<string | null>(null)
+  const [isDeletingPage, setIsDeletingPage] = useState(false)
+  const [deletePageError, setDeletePageError] = useState(false)
+  // Page dont la transcription est en cours de correction.
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+  // undefined : pas encore lue, null : aucune transcription, objet : transcription enregistrée.
   const [texts, setTexts] = useState<Record<string, PageTranscription | null>>({})
   const [showEntities, setShowEntities] = useState(
     () => localStorage.getItem(SHOW_ENTITIES_KEY) === 'true',
@@ -178,6 +192,12 @@ export default function DocumentOverviewPage() {
     setIsExporting(false)
     setExportError(false)
     setFocus(null)
+    setPageToDelete(null)
+    setIsDeletingPage(false)
+    setDeletePageError(false)
+    setEditingId(null)
+    setIsSavingEdit(false)
+    setEditError(null)
     getDocument(documentId)
       .then(async (found) => {
         if (cancelled) return
@@ -290,7 +310,7 @@ export default function DocumentOverviewPage() {
     setEntityInfo({ pageId, entity, loading: true, failed: false, result: null })
     void getEntitySummary(entity, language, controller.signal)
       .then((result) => {
-        entityInfoCache.current.set(cacheKey, result)
+        if (result.found) entityInfoCache.current.set(cacheKey, result)
         setEntityInfo({ pageId, entity, loading: false, failed: false, result })
       })
       .catch(() => {
@@ -350,7 +370,7 @@ export default function DocumentOverviewPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const extension = file?.name.toLowerCase().split('.').pop()
-    if (!file || (extension !== 'zip' && extension !== 'pdf')) {
+    if (!file || !['zip', 'pdf', 'jpg', 'jpeg', 'png'].includes(extension ?? '')) {
       setFormError(t('errors.uploadFileOnly'))
       return
     }
@@ -469,8 +489,102 @@ export default function DocumentOverviewPage() {
     )
   }
 
-  // Refresh unfinished pages regularly during document transcription so the progress bar
-  // updates in real time. The job itself is polled only every 10 seconds.
+  // Supprime l'image confirmée, puis sélectionne celle qui prend sa place dans la liste.
+  const confirmDeletePage = async () => {
+    if (!pageToDelete || isDeletingPage) return
+    const pageId = pageToDelete
+    const position = pages.findIndex((page) => page.id === pageId)
+    setIsDeletingPage(true)
+    setDeletePageError(false)
+    try {
+      await deletePage(documentId, pageId)
+    } catch {
+      setDeletePageError(true)
+      setIsDeletingPage(false)
+      setPageToDelete(null)
+      return
+    }
+
+    // La page n'existe plus : arrêter son suivi et oublier sa transcription.
+    pollAborts.current.get(pageId)?.abort()
+    pollAborts.current.delete(pageId)
+    setPendingIds((current) => without(current, pageId))
+    setFailedIds((current) => without(current, pageId))
+    setTexts((current) => {
+      const next = { ...current }
+      delete next[pageId]
+      return next
+    })
+    if (editingId === pageId) setEditingId(null)
+    setHover(null)
+    setOpened(null)
+    setFocus(null)
+    setEntityInfo((current) => (current?.pageId === pageId ? null : current))
+
+    const items = await listPages(documentId).catch(() =>
+      pages.filter((page) => page.id !== pageId),
+    )
+    setPages(items)
+    setSelectedId((current) => {
+      if (current !== pageId && items.some((page) => page.id === current)) return current
+      return items[Math.min(Math.max(position, 0), items.length - 1)]?.id ?? null
+    })
+    setIsDeletingPage(false)
+    setPageToDelete(null)
+  }
+
+  // Après une correction, les entités de la page sont recherchées à nouveau par un job :
+  // on le suit comme une transcription pour afficher le résultat dès qu'il est prêt.
+  const followEntityRecognition = async (pageId: string) => {
+    const jobs = await getActiveJobs(documentId).catch(() => [])
+    const job = jobs.find((current) => current.page_id === pageId)
+    if (job) {
+      await followPageJob(pageId, (signal) =>
+        waitForPageTranscription(documentId, pageId, job.job_id, signal),
+      )
+      return
+    }
+    // Job déjà terminé (ou introuvable) : relire simplement la transcription.
+    const transcription = await getPageTranscription(documentId, pageId).catch(() => null)
+    if (transcription !== null) setTexts((current) => ({ ...current, [pageId]: transcription }))
+  }
+
+  const saveTranscription = async (pageId: string, updates: TranscriptionLineUpdate[]) => {
+    setIsSavingEdit(true)
+    setEditError(null)
+    try {
+      const updated = await updatePageTranscription(documentId, pageId, updates)
+      setTexts((current) => ({ ...current, [pageId]: updated }))
+      setEditingId(null)
+      if (updated.entities === null) void followEntityRecognition(pageId)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setEditError(t('documents.editTranscription.noLines'))
+      } else if (error instanceof ApiError && error.status === 403) {
+        setEditError(t('documents.editTranscription.forbidden'))
+      } else {
+        setEditError(t('errors.updateTranscriptionFailed'))
+      }
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  const startEditing = () => {
+    if (!selectedId) return
+    setEditingId(selectedId)
+    setEditError(null)
+    setHover(null)
+    setEntityInfo(null)
+  }
+
+  const cancelEditing = () => {
+    setEditingId(null)
+    setEditError(null)
+  }
+
+  // Pendant la transcription du document, relit régulièrement les pages pas encore finies
+  // pour que la barre de progression avance en direct (le job n'est sondé que toutes les 10 s).
   const textsRef = useRef(texts)
   const refreshPagesRef = useRef(refreshPages)
   useEffect(() => {
@@ -511,6 +625,8 @@ export default function DocumentOverviewPage() {
   const hovered = hover !== null && hover.pageId === selectedId ? hover : null
   const openedIndex = opened !== null && opened.pageId === selectedId ? opened.index : null
   const focused = focus !== null && focus.pageId === selectedId ? focus : null
+  const isEditing = selectedId !== null && editingId === selectedId
+  const pageToDeleteNumber = pages.find((page) => page.id === pageToDelete)?.page_number
 
   // Per-page ratings (undefined before loading, null if there is nothing to rate),
   // then the document rating calculated across lines on all pages.
@@ -555,6 +671,9 @@ export default function DocumentOverviewPage() {
   const imageInfoSrc = selectedId ? pageImageInfoUrl(selectedId) : ''
   const owner = isDocumentOwner(document)
   const canEdit = canEditDocument(document)
+  // Seules les lignes détectées par le modèle (transcription complète) se corrigent.
+  const canEditText =
+    canEdit && !!shownText?.complete && lines.length > 0 && !isPending && documentJob === null
   const hoverLine = (from: 'text' | 'image', index: number | null) => {
     if (index === null || !selectedId) setHover(null)
     else setHover({ pageId: selectedId, index, from })
@@ -806,6 +925,11 @@ export default function DocumentOverviewPage() {
                 {t('errors.exportPdfFailed')}
               </p>
             )}
+            {deletePageError && (
+              <p className="mt-4 mb-0 text-[0.9rem] text-[#dc2626]" role="alert">
+                {t('errors.deletePageFailed')}
+              </p>
+            )}
             {deleteError && (
               <p className="mt-4 mb-0 text-[0.9rem] text-[#dc2626]" role="alert">
                 {t('errors.deleteFailed')}
@@ -835,6 +959,7 @@ export default function DocumentOverviewPage() {
                             onClick={() => {
                               setSelectedId(page.id)
                               setFocus(null)
+                              if (page.id !== editingId) cancelEditing()
                             }}
                           >
                             <span className="relative h-13 w-10 shrink-0 overflow-hidden rounded-md bg-[#efe6d6] shadow-[0_1px_2px_rgba(42,29,16,0.12)]">
@@ -903,23 +1028,49 @@ export default function DocumentOverviewPage() {
                     />
                   )}
                 </div>
-                {canEdit && selectedId && (needsWork(shownText) || isPending) && (
-                  <div className="mt-3 flex shrink-0 justify-center">
+                {canEdit && selectedId && (
+                  <div className="mt-3 flex shrink-0 flex-wrap items-center justify-center gap-2">
+                    {(needsWork(shownText) || isPending) && (
+                      <button
+                        type="button"
+                        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-4 font-sans text-[0.8rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                        onClick={() => {
+                          void transcribe()
+                        }}
+                        disabled={!selectedId || isPending || documentJob !== null}
+                      >
+                        {isPending && (
+                          <span
+                            className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isPending ? t('documents.transcribing') : t('documents.transcribe')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[#8a5a2b] hover:bg-[#6e4520] px-4 font-sans text-[0.8rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#f3d0d0] bg-[#fffdf8] px-4 font-sans text-[0.8rem] font-bold text-[#dc2626] hover:border-[#dc2626] disabled:cursor-not-allowed disabled:opacity-60"
                       onClick={() => {
-                        void transcribe()
+                        setDeletePageError(false)
+                        setPageToDelete(selectedId)
                       }}
-                      disabled={!selectedId || isPending || documentJob !== null}
+                      disabled={isDeletingPage || isSavingEdit || documentJob !== null}
                     >
-                      {isPending && (
-                        <span
-                          className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isPending ? t('documents.transcribing') : t('documents.transcribe')}
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="15"
+                        height="15"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 7h14" />
+                        <path d="M9 7V5h6v2" />
+                        <path d="M8 7l1 12h6l1-12" />
+                      </svg>
+                      {t('documents.deleteImage')}
                     </button>
                   </div>
                 )}
@@ -929,17 +1080,42 @@ export default function DocumentOverviewPage() {
                   <h2 className="m-0 font-sans text-[0.72rem] font-semibold tracking-[0.08em] text-[#6b5a45] uppercase">
                     {t('documents.transcription')}
                   </h2>
-                  {shownText?.entities && shownText.text !== '' && (
-                    <EntitiesToggle
-                      checked={showEntities}
-                      onChange={(next) => {
-                        setShowEntities(next)
-                        localStorage.setItem(SHOW_ENTITIES_KEY, String(next))
-                      }}
-                    />
-                  )}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {!isEditing && shownText?.entities && shownText.text !== '' && (
+                      <EntitiesToggle
+                        checked={showEntities}
+                        onChange={(next) => {
+                          setShowEntities(next)
+                          localStorage.setItem(SHOW_ENTITIES_KEY, String(next))
+                        }}
+                      />
+                    )}
+                    {canEditText && !isEditing && (
+                      <button
+                        type="button"
+                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#dfcfb2] bg-[#fffdf8] px-3 font-sans text-[0.75rem] font-bold text-[#7a4d22] hover:border-[#d9c19a]"
+                        onClick={startEditing}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="14"
+                          height="14"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+                          <path d="M13.5 6.5l4 4" />
+                        </svg>
+                        {t('documents.editTranscription.action')}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {entityInfo && entityInfo.pageId === selectedId && (
+                {!isEditing && entityInfo && entityInfo.pageId === selectedId && (
                   <aside className="absolute right-5 bottom-5 left-5 z-30 max-h-[45%] overflow-y-auto rounded-xl border border-[#e8dcc8] bg-[#fcf8f0] p-3 text-sm text-[#4a3b2a] shadow-[0_14px_35px_rgba(42,29,16,0.2)]">
                     <button
                       type="button"
@@ -991,7 +1167,7 @@ export default function DocumentOverviewPage() {
                     )}
                   </aside>
                 )}
-                {hasBoxes && (
+                {hasBoxes && !isEditing && (
                   <div className="mt-3">
                     <LineSource
                       src={imageSrc}
@@ -1001,52 +1177,65 @@ export default function DocumentOverviewPage() {
                     />
                   </div>
                 )}
-                <div className="mt-4 min-h-0 flex-1 overflow-y-auto font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#33251a]">
-                  {failed ? (
-                    <p className="m-0 text-[#6b5a45]" role="alert">
-                      {t(
-                        selectedId !== null && lostJobIds.includes(selectedId)
-                          ? 'errors.transcriptionJobNotFound'
-                          : 'errors.transcriptionFailed',
-                      )}
-                    </p>
-                  ) : waiting ? (
-                    <p className="m-0 text-[#6b5a45]">{t('documents.transcribing')}</p>
-                  ) : shownText && shownText.text !== '' && layout ? (
-                    <PageTranscript
-                      layout={layout}
-                      activeIndex={activeIndex}
-                      revealActive={hovered?.from === 'image'}
-                      focusedIndex={focused?.index ?? null}
-                      onHover={(index) => hoverLine('text', index)}
-                      onOpen={openLine}
-                      onEntityInspect={inspectEntity}
-                      entities={lineEntities}
-                    />
-                  ) : shownText && shownText.text !== '' ? (
-                    <ol className="m-0 grid list-none gap-0.5 p-0">
-                      {lines.map((line) => (
-                        <TranscriptionLine
-                          key={line.index}
-                          line={line}
-                          active={line.index === activeIndex}
-                          reveal={
-                            hovered?.from === 'image' ||
-                            (focused !== null && line.index === focused.index)
-                          }
-                          onHover={(index) => hoverLine('text', index)}
-                          onOpen={openLine}
-                          onEntityInspect={inspectEntity}
-                          entities={lineEntities[line.index] ?? []}
-                        />
-                      ))}
-                    </ol>
-                  ) : shownText === undefined && selectedId ? (
-                    <p className="m-0 text-[#6b5a45]">{t('common.loading')}</p>
-                  ) : (
-                    <p className="m-0 text-[#a8957b]">{t('documents.transcriptionEmpty')}</p>
-                  )}
-                </div>
+                {isEditing && selectedId ? (
+                  <TranscriptionEditor
+                    key={selectedId}
+                    lines={lines}
+                    saving={isSavingEdit}
+                    error={editError}
+                    onSave={(updates) => {
+                      void saveTranscription(selectedId, updates)
+                    }}
+                    onCancel={cancelEditing}
+                  />
+                ) : (
+                  <div className="mt-4 min-h-0 flex-1 overflow-y-auto font-sans text-[0.98rem] leading-7 break-words whitespace-pre-wrap text-[#33251a]">
+                    {failed ? (
+                      <p className="m-0 text-[#6b5a45]" role="alert">
+                        {t(
+                          selectedId !== null && lostJobIds.includes(selectedId)
+                            ? 'errors.transcriptionJobNotFound'
+                            : 'errors.transcriptionFailed',
+                        )}
+                      </p>
+                    ) : waiting ? (
+                      <p className="m-0 text-[#6b5a45]">{t('documents.transcribing')}</p>
+                    ) : shownText && shownText.text !== '' && layout ? (
+                      <PageTranscript
+                        layout={layout}
+                        activeIndex={activeIndex}
+                        revealActive={hovered?.from === 'image'}
+                        focusedIndex={focused?.index ?? null}
+                        onHover={(index) => hoverLine('text', index)}
+                        onOpen={openLine}
+                        onEntityInspect={inspectEntity}
+                        entities={lineEntities}
+                      />
+                    ) : shownText && shownText.text !== '' ? (
+                      <ol className="m-0 grid list-none gap-0.5 p-0">
+                        {lines.map((line) => (
+                          <TranscriptionLine
+                            key={line.index}
+                            line={line}
+                            active={line.index === activeIndex}
+                            reveal={
+                              hovered?.from === 'image' ||
+                              (focused !== null && line.index === focused.index)
+                            }
+                            onHover={(index) => hoverLine('text', index)}
+                            onOpen={openLine}
+                            onEntityInspect={inspectEntity}
+                            entities={lineEntities[line.index] ?? []}
+                          />
+                        ))}
+                      </ol>
+                    ) : shownText === undefined && selectedId ? (
+                      <p className="m-0 text-[#6b5a45]">{t('common.loading')}</p>
+                    ) : (
+                      <p className="m-0 text-[#a8957b]">{t('documents.transcriptionEmpty')}</p>
+                    )}
+                  </div>
+                )}
               </section>
             </div>
           </>
@@ -1086,7 +1275,7 @@ export default function DocumentOverviewPage() {
               ref={fileInput}
               className="sr-only"
               type="file"
-              accept=".zip,.pdf,application/zip,application/pdf"
+              accept=".zip,.pdf,.jpg,.jpeg,.png,application/zip,application/pdf,image/jpeg,image/png"
               onChange={(event) => takeFile(event.target.files?.[0] ?? null)}
             />
             <button
@@ -1126,6 +1315,21 @@ export default function DocumentOverviewPage() {
             </div>
           </form>
         </div>
+      )}
+
+      {pageToDelete !== null && (
+        <ConfirmDialog
+          title={t('documents.confirmDeleteImage')}
+          message={t('documents.confirmDeleteImageHint', { n: pageToDeleteNumber ?? '' })}
+          confirmLabel={t('documents.deleteImage')}
+          busy={isDeletingPage}
+          onConfirm={() => {
+            void confirmDeletePage()
+          }}
+          onClose={() => {
+            if (!isDeletingPage) setPageToDelete(null)
+          }}
+        />
       )}
 
       {isShareOpen && <ShareDialog documentId={documentId} onClose={() => setIsShareOpen(false)} />}

@@ -152,6 +152,26 @@ class DocumentService:
             user_id=user_id,
         )
 
+    async def delete_page(
+        self,
+        *,
+        document_id: UUID,
+        page_id: UUID,
+        user_id: UUID,
+    ) -> str | None:
+        page = await self.repository.get_page_by_id(
+            document_id=document_id,
+            page_id=page_id,
+            user_id=user_id,
+        )
+        if page is None:
+            return None
+
+        image_key = page.image_key
+        await self.repository.delete_page(page)
+        await self.repository.commit()
+        return image_key
+
     async def search_in_document(
         self, document_id: UUID, user_id: UUID, query: str
     ) -> list[dict]:
