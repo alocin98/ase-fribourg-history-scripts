@@ -21,6 +21,8 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = None
     name: str | None = None
     password: str | None = Field(default=None, min_length=MIN_PASSWORD_LENGTH)
+    # Required to change the email or the password.
+    current_password: str | None = None
 
 
 class UserRead(BaseModel):

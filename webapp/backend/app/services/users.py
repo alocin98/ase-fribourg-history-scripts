@@ -1,12 +1,23 @@
 from uuid import UUID
 
-from app.core.security import get_password_hash
+from app.core.security import get_password_hash, verify_password
 from app.models.user import User
 from app.repositories.user import UserRepository
 
 
 class UserAlreadyExistsError(Exception):
     pass
+
+
+class InvalidCurrentPasswordError(Exception):
+    pass
+
+
+def changes_credentials(
+    user: User, *, email: str | None = None, password: str | None = None
+) -> bool:
+    """True if the update changes what is used to log in (email or password)."""
+    return password is not None or (email is not None and email != user.email)
 
 
 class UserService:
@@ -42,7 +53,15 @@ class UserService:
         email: str | None = None,
         name: str | None = None,
         password: str | None = None,
+        current_password: str | None = None,
     ) -> User:
+        # Someone using a stolen session must not be able to take over the
+        # account: changing the email or the password needs the current password.
+        if changes_credentials(user, email=email, password=password):
+            valid, _ = verify_password(current_password or "", user.password_hash)
+            if current_password is None or not valid:
+                raise InvalidCurrentPasswordError
+
         if email is not None:
             existing_user = await self.repository.get_by_email(email)
             if existing_user is not None and existing_user.id != user.id:
