@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from PIL import Image
 
 from app.core.config import settings
@@ -31,6 +32,32 @@ def _safe_zip_path(name: str) -> PurePosixPath:
     if path.is_absolute() or ".." in path.parts:
         raise HTTPException(status_code=400, detail="The ZIP contains an unsafe path")
     return path
+
+
+def _extract_member(
+    archive: zipfile.ZipFile, member: zipfile.ZipInfo, target: Path, budget: int
+) -> int:
+    """Decompress one member to target (CPU-bound: called in a thread).
+
+    Return the number of bytes written; stop once more than budget bytes come out.
+    """
+    written = 0
+    with archive.open(member) as source, target.open("wb") as output:
+        while chunk := source.read(1024 * 1024):
+            written += len(chunk)
+            if written > budget:
+                raise HTTPException(
+                    status_code=413, detail="Uncompressed ZIP is too large"
+                )
+            output.write(chunk)
+    return written
+
+
+def _image_size(path: Path) -> tuple[int, int]:
+    """Decode the whole image to check it is readable (CPU-bound: in a thread)."""
+    with Image.open(path) as image:
+        image.load()
+        return image.size
 
 
 async def extract_and_upload_pages(
@@ -86,18 +113,13 @@ async def extract_and_upload_pages(
                         pages_dir / f"{page_number:04d}{safe_path.suffix.lower()}"
                     )
                     try:
-                        with (
-                            archive.open(member) as source,
-                            image_path.open("wb") as target,
-                        ):
-                            while chunk := source.read(1024 * 1024):
-                                extracted_size += len(chunk)
-                                if extracted_size > settings.MAX_UPLOAD_SIZE:
-                                    raise HTTPException(
-                                        status_code=413,
-                                        detail="Uncompressed ZIP is too large",
-                                    )
-                                target.write(chunk)
+                        extracted_size += await run_in_threadpool(
+                            _extract_member,
+                            archive,
+                            member,
+                            image_path,
+                            settings.MAX_UPLOAD_SIZE - extracted_size,
+                        )
                     except (
                         zipfile.BadZipFile,
                         RuntimeError,  # Password required or unsupported compression.
@@ -108,9 +130,7 @@ async def extract_and_upload_pages(
                         image_path.unlink(missing_ok=True)
                         continue
                     try:
-                        with Image.open(image_path) as image:
-                            image.load()
-                            width, height = image.size
+                        width, height = await run_in_threadpool(_image_size, image_path)
                     except (
                         OSError,
                         SyntaxError,

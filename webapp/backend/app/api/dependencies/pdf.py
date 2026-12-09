@@ -1,6 +1,7 @@
 from html import escape
 from io import BytesIO
 
+from fastapi.concurrency import run_in_threadpool
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
@@ -179,7 +180,9 @@ async def build_document_pdf(
         if index < len(pages) - 1:
             story.append(PageBreak())
 
-    pdf_document.build(
+    # Layout and image compression are CPU-bound: keep them off the event loop.
+    await run_in_threadpool(
+        pdf_document.build,
         story,
         onFirstPage=add_page_chrome,
         onLaterPages=add_page_chrome,

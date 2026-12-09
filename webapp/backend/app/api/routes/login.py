@@ -10,6 +10,7 @@ from fastapi import (
     Security,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import case, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,7 +81,9 @@ async def _authenticate(email: str, password: str, session: AsyncSession):
             detail="Invalid email or password",
         )
 
-    valid, updated_hash = verify_password(
+    # Argon2 is deliberately slow: run it in a thread, not on the event loop.
+    valid, updated_hash = await run_in_threadpool(
+        verify_password,
         password,
         user.password_hash,
     )
