@@ -3,6 +3,7 @@ from tempfile import NamedTemporaryFile
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from app.api.dependencies.auth import get_current_user
@@ -128,7 +129,10 @@ async def iiif_image(
 
         try:
             await download_file_to_path(page.image_key, source_path)
-            transformed = transform_image(
+            # pyvips work is CPU-bound: run it in a thread so it does not block
+            # the event loop (and every other request of this worker).
+            transformed = await run_in_threadpool(
+                transform_image,
                 source_path,
                 region=region,
                 size=size,
