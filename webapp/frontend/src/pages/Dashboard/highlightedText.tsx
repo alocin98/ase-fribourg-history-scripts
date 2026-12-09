@@ -7,7 +7,7 @@ const entityColors = {
   location: 'bg-[#d9e8de] decoration-[#2f6b4f]',
 }
 
-// Highlight entities in the line text. Click or hover to open the summary.
+// Highlight entities in the line text. Only a click opens the summary.
 export function highlightedText(
   text: string,
   entities: LineEntity[],
@@ -22,11 +22,8 @@ export function highlightedText(
     parts.push(
       <mark
         key={`${entity.start}-${entity.end}-${entity.label}`}
-        className={`rounded-sm px-0.5 text-inherit underline decoration-2 underline-offset-2 ${entity.label === 'date' ? '' : 'cursor-help'} ${entityColors[entity.label]}`}
+        className={`rounded-sm px-0.5 text-inherit underline decoration-2 underline-offset-2 ${entity.label === 'date' ? '' : 'cursor-pointer'} ${entityColors[entity.label]}`}
         title={label(entity.label)}
-        onMouseEnter={() => {
-          if (entity.label !== 'date') inspect?.(entity)
-        }}
         onClick={(event) => {
           if (entity.label === 'date') return
           event.stopPropagation()

@@ -19,11 +19,13 @@ export function entitiesByLine(
     }
     const lineEnd = lineStart + line.text.length
     result[line.index] = entities
-      .filter((entity) => entity.start >= lineStart && entity.end <= lineEnd)
+      .filter((entity) => entity.start < lineEnd && entity.end > lineStart)
       .map((entity) => ({
         ...entity,
-        start: entity.start - lineStart,
-        end: entity.end - lineStart,
+        // An entity may cross an OCR line break. Keep its full text for the
+        // Wikipedia query, but clip the highlighted span to this line.
+        start: Math.max(entity.start, lineStart) - lineStart,
+        end: Math.min(entity.end, lineEnd) - lineStart,
       }))
       .sort((left, right) => left.start - right.start || right.end - left.end)
     cursor = lineEnd
