@@ -39,6 +39,8 @@ export function updateCurrentUser(body: {
   name: string
   email: string
   password?: string
+  // Required by the API to change the email or the password.
+  current_password?: string
 }): Promise<User> {
   return request<User>('/users/me', { method: 'PATCH', body: JSON.stringify(body) })
 }
