@@ -5,14 +5,12 @@ from zipfile import ZipFile
 
 import fitz
 import pytest
-
 from fastapi import HTTPException, UploadFile
 from PIL import Image
 from pydantic import ValidationError
 
 from app.api.dependencies import image_files, pdf_files, zip_files
 from app.api.schemas.user import UserCreate, UserUpdate
-
 
 STRONG_PASSWORD = "Secure-pass9"
 
