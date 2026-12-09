@@ -2,8 +2,7 @@
 
 Measures how well our models read the historic manuscripts dataset (`data/manuscripts`,
 see `data/readme.md`), so every model we build or train is compared on the same pages
-against the same targets. It covers **transcription** and **language detection**; entity
-recognition comes later, once we have ground truth for it.
+against the same targets. It measures **transcription**.
 
 - **Page sets**: two frozen lists of test pages, `quick` (30 pages, for development) and
   `full` (315 pages), in `subsets/`.
@@ -12,8 +11,7 @@ recognition comes later, once we have ground truth for it.
   Their raw output goes to `runs/` (not committed), their report to `../reports/`.
 - **Baselines**: two vision-language models we don't tune (Qwen3.5-9B, CHURRO). They are
   run once per page set, stored in `baselines/` and shown in every report as the target.
-- **Reports**: one per candidate run, in `../reports/` (transcription) and
-  `../reports/language-detection/`. `../reports/leaderboard.md` lists them all, best first.
+- **Reports**: one per candidate run in `../reports/`, ranked in `../reports/leaderboard.md`.
 
 A run only stores what the model answered. Scoring happens when the report is written, so
 metrics can change without running the models again.
@@ -32,7 +30,6 @@ make run SYSTEM=mccatmus                # quick set: run and write the report
 make run SYSTEM=mccatmus SET=full
 make run SYSTEM=ppocrv6                 # before medusa-9b, which reads its lines
 make run SYSTEM=medusa-9b               # see ../models/medusa/README.md first
-make run SYSTEM=lid-mccatmus            # language detection
 make baselines SET=full                 # once per set, ~6.5 h for full on an M5
 ```
 
@@ -49,7 +46,7 @@ To add a candidate, write a class with `task` (`"htr"` or `"lid"`), `info` and
 **Three environments.** Kraken 5.3 pins torch 2.4 and transformers 4.57 (see
 `webapp/ml-backend/readme.md`), the MLX models need transformers 5, and PP-OCRv6 needs
 kraken 7, whose safetensors pin conflicts with transformers 5. `.venv-trocr` runs
-`trocr`, `mccatmus`, `lid-mccatmus`, the reports and the checks, `.venv-vlm` runs the
+`trocr`, `mccatmus`, the reports and the checks, `.venv-vlm` runs the
 baselines and `medusa-9b` (Apple Silicon only), `.venv-kraken7` runs `ppocrv6` and `ppocrv6-ft`. `make
 run` picks the right one.
 
@@ -91,7 +88,6 @@ each other.
 | `ppocrv6`      | Kraken 7 BLLA + [PP-OCRv6 medium](https://doi.org/10.5281/zenodo.21788410), pretrained on ~6.2M lines in 37 languages. Downloaded to `../models/ppocrv6/` on first use. |
 | `ppocrv6-ft`   | The same pipeline with PP-OCRv6 medium fine-tuned on our train split (`../finetune/ppocrv6/`, writes `../models/ppocrv6/finetuned.safetensors`). |
 | `medusa-9b`    | [MEDUSA 0.2 9B](https://huggingface.co/ENC-PSL/Medusa0.2Line-9B) (8-bit MLX), a VLM for single medieval lines, on the lines of the latest `ppocrv6` run. |
-| `lid-mccatmus` | Language detection, approach A (see below).                                                                |
 | `qwen3.5-9b`   | Baseline: `mlx-community/Qwen3.5-9B-8bit`, whole page in, text out.                                        |
 | `churro-3b`    | Baseline: `stanford-oval/churro-3B`, whole page in, text out.                                              |
 
@@ -139,23 +135,6 @@ No v1 page is new to all checked models: where one is clean, another has trained
 So `data/add_sources.py` adds 68 German pages published after all these models were
 trained (Grand Tour diaries 1652–1689, Laßberg letters 1805–1853). There are no such
 pages for French and English yet.
-
-## Language detection
-
-We use **approach A**: transcribe first with a multilingual model, then detect the
-language of the text. If that isn't reliable enough, the fallback is a language selection
-in the upload dialog.
-
-`lid-mccatmus` recognizes the first 10 lines with McCATMuS and gives the text to
-[lingua](https://github.com/pemistahl/lingua-py), restricted to German, French, English
-and Latin.
-
-First result on `quick`: 63 % correct. McCATMuS was trained on ~90 % French, and its
-output on German Kurrent looks like Latin or French to the detector (0 of 5 Kurrent pages
-correct). The detector itself is fine: on CHURRO's transcriptions of the same pages it gets
-30 of 30. So detection should improve with a better transcription model. Other things to
-expect: heavily abbreviated medieval French can look like Latin, and pages that mix
-languages have only one label in the dataset.
 
 ## Baselines
 

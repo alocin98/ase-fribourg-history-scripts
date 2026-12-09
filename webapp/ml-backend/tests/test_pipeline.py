@@ -41,8 +41,8 @@ def pipeline_with(records):
 
 
 def test_lines_keep_kraken_reading_order():
-    # Deux colonnes : kraken lit la colonne de gauche avant celle de droite, même si
-    # leurs lignes sont à la même hauteur.
+    # Two columns: kraken reads the left column before the right one, even if
+    # their lines are at the same height.
     records = [
         record(
             " left one ",
@@ -65,7 +65,7 @@ def test_lines_keep_kraken_reading_order():
     ]
     assert [line["index"] for line in result["lines"]] == [1, 2, 3]
     first = result["lines"][0]
-    # Les espaces de bord sont retirés, sans décaler les confiances des caractères.
+    # Leading and trailing spaces are removed without shifting the character confidences.
     assert [word["confidence"] for word in first["words"]] == [1.0, 1.0]
     assert first["bbox"] == [0, 68, 263, 118]
     assert result["text"] == "left one left two right one"

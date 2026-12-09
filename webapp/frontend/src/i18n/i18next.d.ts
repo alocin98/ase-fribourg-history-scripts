@@ -1,4 +1,4 @@
-// Typage des clés de traduction à partir du fichier anglais.
+// Infer translation key types from the English locale file.
 import 'i18next'
 
 import type { resources } from './index'

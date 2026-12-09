@@ -2,13 +2,13 @@ import type { PageTranscription, TranscriptionLine } from '../../api/transcripti
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'unknown'
 
-// Confiance d'une ligne, en % arrondi : moyenne des probabilités p que PP-OCRv6 donne
-// à chacun des caractères qu'il a choisis.
+// Line confidence is the mean of the probabilities PP-OCRv6 assigns to its
+// chosen characters, rounded to a whole percentage.
 export function confidencePercent(confidence: number): number {
   return Math.round(Math.min(1, Math.max(0, confidence)) * 100)
 }
 
-// Bornes des couleurs sur le pourcentage affiché : vert ≥ 90, orange 70–89, rouge < 70.
+// Color thresholds for the displayed percentage are green ≥ 90, orange 70–89, and red < 70.
 export const CONFIDENCE_BANDS = { high: 90, medium: 70 }
 
 export function confidenceLevel(confidence: number | null): ConfidenceLevel {
@@ -19,7 +19,7 @@ export function confidenceLevel(confidence: number | null): ConfidenceLevel {
   return 'low'
 }
 
-// Couleurs partagées par la ligne de texte et son cadre sur l'image.
+// Share colors between each transcript line and its image box.
 export const levelColors: Record<ConfidenceLevel, { chip: string; stroke: string }> = {
   high: { chip: 'bg-[#ecfdf5] text-[#047857]', stroke: '#10b981' },
   medium: { chip: 'bg-[#fffbeb] text-[#b45309]', stroke: '#f59e0b' },
@@ -27,8 +27,8 @@ export const levelColors: Record<ConfidenceLevel, { chip: string; stroke: string
   unknown: { chip: 'bg-[#f4f4f5] text-[#71717a]', stroke: '#71717a' },
 }
 
-// Lignes à afficher : celles du modèle, sinon le texte seul découpé en lignes
-// (ancienne transcription), sans cadre ni confiance.
+// Display model lines when available. For older text-only transcriptions,
+// split the text into lines without boxes or confidence scores.
 export function linesOf(transcription: PageTranscription): TranscriptionLine[] {
   if (transcription.complete) return transcription.lines
   if (transcription.text === '') return []
@@ -41,8 +41,8 @@ export function linesOf(transcription: PageTranscription): TranscriptionLine[] {
   return lines
 }
 
-// Note d'une page ou du document : la moyenne sur toutes les lignes, colorée selon les
-// mêmes bornes qu'une ligne, et le nombre de lignes dans chaque bande.
+// A page or document rating averages confidence across all lines, uses the
+// same color thresholds as individual lines, and counts lines in each band.
 export type Rating = {
   level: ConfidenceLevel
   average: number
@@ -61,7 +61,7 @@ export function pageRating(lines: TranscriptionLine[]): Rating | null {
   return { level: confidenceLevel(average), average, counts }
 }
 
-// Moyenne des confiances des lignes ; les lignes sans confiance sont ignorées.
+// Average line confidence over lines that have a confidence score.
 export function averageConfidence(lines: TranscriptionLine[]): number | null {
   let sum = 0
   let count = 0

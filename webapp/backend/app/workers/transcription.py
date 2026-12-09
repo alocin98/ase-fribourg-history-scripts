@@ -18,7 +18,7 @@ from app.services.transcriptions import PageResult, TranscriptionService
 
 logger = logging.getLogger(__name__)
 
-# Score minimal d'une entité pour être gardée.
+# Minimum score for an entity to be kept.
 ENTITY_THRESHOLD = 0.5
 
 
@@ -32,8 +32,8 @@ def get_service(session: AsyncSession) -> TranscriptionService:
 
 
 def needs_transcription(transcription: PageTranscription | None) -> bool:
-    # Les anciennes transcriptions n'ont que le texte : on les refait pour obtenir
-    # les lignes, leurs cadres et leurs confiances.
+    # Old transcriptions only have the text: redo them to get the lines, their
+    # boxes and their confidences.
     return transcription is None or transcription.lines is None
 
 
@@ -41,7 +41,7 @@ def needs_work(
     transcription: PageTranscription | None,
     entities: TranscriptionEntities | None,
 ) -> bool:
-    # Une page est terminée quand elle a une transcription complète et ses entités.
+    # A page is done when it has a complete transcription and its entities.
     return needs_transcription(transcription) or entities is None
 
 
@@ -50,8 +50,8 @@ def model_url(path: str) -> str:
 
 
 async def transcribe_image(page: Page) -> dict[str, object]:
-    """Envoie l'image de la page au modèle et renvoie la transcription à enregistrer."""
-    # Télécharger l'image dans un répertoire temporaire
+    """Send the page image to the model and return the transcription to save."""
+    # Download the image into a temporary directory.
     with tempfile.TemporaryDirectory() as temporary_directory:
         image_path = Path(temporary_directory) / Path(page.image_key).name
 
@@ -71,7 +71,7 @@ async def transcribe_image(page: Page) -> dict[str, object]:
                     # The first CPU request can include PyTorch warm-up/compilation.
                     timeout=settings.MODEL_REQUEST_TIMEOUT,
                 )
-        # 422 : le modèle n'a trouvé aucune ligne, la page est vide.
+        # 422: the model found no lines, the page is empty.
         if response.status_code == 422:
             return {
                 "page_id": page.id,
@@ -90,12 +90,12 @@ async def transcribe_image(page: Page) -> dict[str, object]:
     if not isinstance(text, str):
         raise ValueError("Model backend response does not contain text")
 
-    # On vérifie chaque ligne avec le schéma avant de l'enregistrer.
+    # Validate each line against the schema before saving it.
     lines = []
     for line in response_data.get("lines", []):
         lines.append(TranscriptionLine.model_validate(line).model_dump())
 
-    # Taille de l'image vue par le modèle : les cadres des lignes s'y rapportent.
+    # Size of the image as seen by the model: the line boxes refer to it.
     image_width = None
     image_height = None
     if response_data.get("image_size"):
@@ -111,7 +111,7 @@ async def transcribe_image(page: Page) -> dict[str, object]:
 
 
 async def recognize_entities(text: str) -> list[dict]:
-    """Personnes, dates et lieux du texte, positions relatives au texte complet."""
+    """Persons, dates and locations in the text, positions relative to the full text."""
     if not text.strip():
         return []
 
@@ -119,7 +119,7 @@ async def recognize_entities(text: str) -> list[dict]:
         response = await client.post(
             model_url("/entities"),
             json={"text": text, "threshold": ENTITY_THRESHOLD},
-            # Le modèle GLiNER est chargé au premier appel.
+            # The GLiNER model is loaded on the first call.
             timeout=settings.MODEL_REQUEST_TIMEOUT,
         )
     response.raise_for_status()
@@ -141,10 +141,10 @@ async def process_page(
     existing: PageTranscription | None,
     entities: TranscriptionEntities | None,
 ) -> PageResult | None:
-    """Transcrit la page si besoin, puis y cherche les entités.
+    """Transcribe the page if needed, then search it for entities.
 
-    Renvoie None si la page est déjà terminée. Une erreur de transcription est levée ;
-    une erreur de reconnaissance donne entities=None, pour garder le texte obtenu.
+    Return None if the page is already done. A transcription error is raised; an
+    entity recognition error gives entities=None, so the transcribed text is kept.
     """
     if not needs_work(existing, entities):
         return None
@@ -179,15 +179,15 @@ async def transcribe_document(job_id: UUID) -> None:
             return
 
         pages = await service.get_document_pages_for_worker(job.document_id)
-        # Un rollback expire les objets de la session : détachés, ils restent lisibles
-        # pour les pages suivantes.
+        # A rollback expires the session's objects: detached, they stay readable
+        # for the following pages.
         session.expunge_all()
 
         if await service.start_job(job_id) is None:
             return
 
-        # Les pages déjà terminées sont sautées, et une page en échec
-        # n'empêche pas de traiter les suivantes.
+        # Pages that are already done are skipped, and a failing page does not
+        # stop the following ones from being processed.
         failed = False
         pending: list[PageResult] = []
 
@@ -249,7 +249,7 @@ async def transcribe_page(job_id: UUID) -> None:
             if result is not None:
                 await service.save_page_results([result])
         except Exception:
-            # Après un rollback, job est périmé : on n'utilise plus que job_id.
+            # After a rollback, job is stale: only job_id is used from here on.
             logger.exception("Transcription job %s failed", job_id)
             await session.rollback()
             await service.fail_job(job_id)

@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getActiveJobs, getPageTranscription, waitForPageTranscription } from './transcription'
+import {
+  getActiveJobs,
+  getPageTranscription,
+  TranscriptionJobNotFoundError,
+  waitForDocumentTranscription,
+  waitForPageTranscription,
+} from './transcription'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -88,8 +94,34 @@ describe('resuming a transcription after a reload', () => {
     const transcription = await waitForPageTranscription('doc', 'page', 'job-1')
 
     expect(transcription).toMatchObject({ text: line.text, complete: true })
-    // Aucun nouveau job n'est lancé : on suit celui qui existe déjà.
+    // Follow the existing job without launching a new one.
     const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
     expect(posts).toEqual([])
+  })
+
+  function jobNotFound() {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'token' })
+      return jsonResponse({ detail: 'Transcription job not found' }, 404)
+    })
+  }
+
+  it('stops following a page job that no longer exists', async () => {
+    jobNotFound()
+
+    await expect(waitForPageTranscription('doc', 'page', 'job-1')).rejects.toBeInstanceOf(
+      TranscriptionJobNotFoundError,
+    )
+    const jobReads = fetchMock.mock.calls.filter(([url]) => String(url).includes('/jobs/job-1'))
+    expect(jobReads).toHaveLength(1)
+  })
+
+  it('stops following a document job that no longer exists', async () => {
+    jobNotFound()
+
+    await expect(waitForDocumentTranscription('job-1', 3)).rejects.toBeInstanceOf(
+      TranscriptionJobNotFoundError,
+    )
   })
 })

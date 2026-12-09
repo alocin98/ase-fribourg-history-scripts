@@ -1,6 +1,5 @@
 import re
 import time
-from difflib import SequenceMatcher
 from typing import Literal
 from uuid import UUID
 
@@ -33,6 +32,26 @@ from app.workers.queue import enqueue_document_transcription, enqueue_page_trans
 router = APIRouter(prefix="/transcriptions", tags=["transcriptions"])
 
 WIKIPEDIA_CACHE_TTL_SECONDS = 24 * 60 * 60
+PERSON_MATCH_THRESHOLD = 0.84
+PERSON_MATCH_MARGIN = 0.06
+PERSON_HONORIFICS = frozenset(
+    {
+        "mr",
+        "mrs",
+        "ms",
+        "miss",
+        "dr",
+        "sir",
+        "dame",
+        "prof",
+        "professor",
+        "lord",
+        "lady",
+    }
+)
+PERSON_ROLES = frozenset(
+    {"president", "chancellor", "prime", "minister", "king", "queen", "pope"}
+)
 WIKIPEDIA_USER_AGENT = (
     "ManuscriptAI/0.1 (https://github.com/alocin98/ase-fribourg-history-scripts)"
 )
@@ -53,19 +72,110 @@ def clean_entity_query(query: str) -> str:
     return " ".join(query.split()).strip(" \t\r\n.,;:!?\"'()[]{}-–—")
 
 
-def fuzzy_person_query(query: str) -> str:
-    """Allow one OCR character error in each sufficiently long name token."""
-    tokens = re.findall(r"[\w'’-]+", query, flags=re.UNICODE)
-    return " ".join(f"{token}~1" if len(token) >= 4 else token for token in tokens)
+def wikipedia_titles_match(query: str, title: str) -> bool:
+    """Compare titles without allowing Wikipedia search or redirect substitutions."""
 
-
-def name_similarity(query: str, title: str) -> float:
     def normalize(value: str) -> str:
-        return "".join(
-            character for character in value.casefold() if character.isalnum()
-        )
+        return " ".join(value.replace("_", " ").split()).casefold()
 
-    return SequenceMatcher(None, normalize(query), normalize(title)).ratio()
+    return normalize(query) == normalize(title)
+
+
+def person_name_tokens(value: str) -> list[str]:
+    return re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE)
+
+
+def person_query_parts(value: str) -> tuple[list[str], list[str]]:
+    tokens = person_name_tokens(value)
+    roles = []
+    while tokens and tokens[0] in PERSON_HONORIFICS | PERSON_ROLES:
+        token = tokens.pop(0)
+        if token in PERSON_ROLES:
+            roles.append(token)
+    return tokens, roles
+
+
+def edit_distance(left: str, right: str) -> int:
+    previous = list(range(len(right) + 1))
+    for left_index, left_character in enumerate(left, start=1):
+        current = [left_index]
+        for right_index, right_character in enumerate(right, start=1):
+            current.append(
+                min(
+                    current[-1] + 1,
+                    previous[right_index] + 1,
+                    previous[right_index - 1] + (left_character != right_character),
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
+def person_name_match_score(query: str, title: str) -> float | None:
+    """Match every query token in order, allowing one OCR error and middle names."""
+    query_tokens, _roles = person_query_parts(query)
+    title_tokens = person_name_tokens(title)
+    if len(query_tokens) < 2 or len(title_tokens) < len(query_tokens):
+        return None
+
+    matched_scores = []
+    title_cursor = 0
+    for query_token in query_tokens:
+        match = None
+        for index in range(title_cursor, len(title_tokens)):
+            title_token = title_tokens[index]
+            distance = edit_distance(query_token, title_token)
+            if distance == 0:
+                match = (index, 1.0)
+                break
+            longest = max(len(query_token), len(title_token))
+            if min(len(query_token), len(title_token)) >= 4 and distance == 1:
+                match = (index, 1 - distance / longest)
+                break
+        if match is None:
+            return None
+        title_cursor = match[0] + 1
+        matched_scores.append(match[1])
+
+    extra_tokens = len(title_tokens) - len(query_tokens)
+    return sum(matched_scores) / len(matched_scores) - min(0.12, extra_tokens * 0.03)
+
+
+def fuzzy_person_query(query: str) -> str:
+    tokens, roles = person_query_parts(query)
+    fuzzy_tokens = [f"{token}~1" if len(token) >= 4 else token for token in tokens]
+    return " ".join([*roles, *fuzzy_tokens])
+
+
+def exact_person_query(query: str) -> str:
+    tokens, roles = person_query_parts(query)
+    return " ".join([*roles, *tokens])
+
+
+def wikipedia_pages(payload: object) -> list[dict]:
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid Wikipedia response")
+    pages = payload.get("query", {}).get("pages", [])
+    return [
+        page
+        for page in pages
+        if isinstance(page, dict)
+        and "missing" not in page
+        and "disambiguation" not in page.get("pageprops", {})
+    ]
+
+
+def deduplicate_pages(pages: list[dict]) -> list[dict]:
+    unique = {}
+    for page in pages:
+        key = str(page.get("pageid") or page.get("title", "")).casefold()
+        if key:
+            previous = unique.get(key)
+            if previous is None or int(page.get("index", 10**9)) < int(
+                previous.get("index", 10**9)
+            ):
+                unique[key] = page
+    return list(unique.values())
 
 
 def wikidata_entity_is_human(entity: dict) -> bool:
@@ -74,6 +184,93 @@ def wikidata_entity_is_human(entity: dict) -> bool:
         if isinstance(value, dict) and value.get("id") == "Q5":
             return True
     return False
+
+
+def wikidata_entity_matches_roles(
+    entity: dict, roles: list[str], language: str
+) -> bool:
+    if not roles:
+        return True
+    description = entity.get("descriptions", {}).get(language, {}).get("value", "")
+    description_tokens = set(person_name_tokens(str(description)))
+    return all(role in description_tokens for role in roles)
+
+
+def surname_match_score(query: str, title: str) -> float | None:
+    query_tokens, _roles = person_query_parts(query)
+    if len(query_tokens) != 1 or len(query_tokens[0]) < 4:
+        return None
+    surname = query_tokens[0]
+    scores = []
+    for token in person_name_tokens(title):
+        distance = edit_distance(surname, token)
+        longest = max(len(surname), len(token))
+        if distance == 0:
+            scores.append(1.0)
+        elif min(len(surname), len(token)) >= 4 and distance == 1:
+            scores.append(1 - distance / longest)
+    return max(scores, default=None)
+
+
+def select_person_page(
+    query: str, pages: list[dict], wikidata_entities: dict, language: str
+) -> dict | None:
+    human_pages: list[tuple[dict, dict]] = []
+    for page in pages:
+        qid = page.get("pageprops", {}).get("wikibase_item")
+        entity = wikidata_entities.get(qid, {})
+        if isinstance(entity, dict) and wikidata_entity_is_human(entity):
+            human_pages.append((page, entity))
+
+    exact = next(
+        (
+            page
+            for page, _entity in human_pages
+            if wikipedia_titles_match(query, str(page.get("title", "")))
+        ),
+        None,
+    )
+    if exact is not None:
+        return exact
+
+    query_tokens, roles = person_query_parts(query)
+    if len(query_tokens) == 1:
+        surname_candidates = sorted(
+            (
+                (score, int(page.get("index", 10**9)), page)
+                for page, entity in human_pages
+                if wikidata_entity_matches_roles(entity, roles, language)
+                and (score := surname_match_score(query, str(page.get("title", ""))))
+                is not None
+                and score >= PERSON_MATCH_THRESHOLD
+            ),
+            key=lambda item: (-item[0], item[1]),
+        )
+        if not surname_candidates or surname_candidates[0][1] > 1:
+            return None
+        if (
+            len(surname_candidates) > 1
+            and surname_candidates[1][1] - surname_candidates[0][1] < 2
+        ):
+            return None
+        return surname_candidates[0][2]
+
+    scored = sorted(
+        (
+            (score, page)
+            for page, _entity in human_pages
+            if (score := person_name_match_score(query, str(page.get("title", ""))))
+            is not None
+            and score >= PERSON_MATCH_THRESHOLD
+        ),
+        key=lambda item: item[0],
+        reverse=True,
+    )
+    if not scored:
+        return None
+    if len(scored) > 1 and scored[0][0] - scored[1][0] < PERSON_MATCH_MARGIN:
+        return None
+    return scored[0][1]
 
 
 async def request_entity_summary(
@@ -97,12 +294,8 @@ async def request_entity_summary(
                 f"https://{language}.wikipedia.org/w/api.php",
                 params={
                     "action": "query",
-                    "generator": "search",
-                    "gsrsearch": fuzzy_person_query(normalized_query)
-                    if label == "person"
-                    else normalized_query,
-                    "gsrnamespace": 0,
-                    "gsrlimit": 8 if label == "person" else 1,
+                    # A title lookup avoids Wikipedia's fuzzy search substitutions.
+                    "titles": normalized_query,
                     "prop": "extracts|info|pageimages|pageprops",
                     "exintro": 1,
                     "explaintext": 1,
@@ -117,23 +310,59 @@ async def request_entity_summary(
             response.raise_for_status()
             payload = response.json()
 
+            pages = wikipedia_pages(payload)
+            exact_pages = [
+                page
+                for page in pages
+                if wikipedia_titles_match(normalized_query, str(page.get("title", "")))
+            ]
+            if label == "person" and not exact_pages:
+                search_queries = list(
+                    dict.fromkeys(
+                        [
+                            exact_person_query(normalized_query),
+                            fuzzy_person_query(normalized_query),
+                        ]
+                    )
+                )
+                for search_query in search_queries:
+                    search_response = await client.get(
+                        f"https://{language}.wikipedia.org/w/api.php",
+                        params={
+                            "action": "query",
+                            "generator": "search",
+                            "gsrsearch": search_query,
+                            "gsrnamespace": 0,
+                            "gsrlimit": 10,
+                            "prop": "extracts|info|pageimages|pageprops",
+                            "exintro": 1,
+                            "explaintext": 1,
+                            "inprop": "url",
+                            "piprop": "thumbnail",
+                            "pithumbsize": 320,
+                            "format": "json",
+                            "formatversion": 2,
+                        },
+                    )
+                    search_response.raise_for_status()
+                    pages = deduplicate_pages(
+                        [*pages, *wikipedia_pages(search_response.json())]
+                    )
+
             wikidata_payload = None
-            if label == "person" and isinstance(payload, dict):
-                pages = payload.get("query", {}).get("pages", [])
+            if label == "person":
                 qids = [
-                    page.get("pageprops", {}).get("wikibase_item")
-                    for page in pages
-                    if isinstance(page, dict)
-                    and "disambiguation" not in page.get("pageprops", {})
+                    page.get("pageprops", {}).get("wikibase_item") for page in pages
                 ]
-                qids = [qid for qid in qids if isinstance(qid, str)]
+                qids = list(dict.fromkeys(qid for qid in qids if isinstance(qid, str)))
                 if qids:
                     wikidata_response = await client.get(
                         "https://www.wikidata.org/w/api.php",
                         params={
                             "action": "wbgetentities",
                             "ids": "|".join(qids),
-                            "props": "claims",
+                            "props": "claims|descriptions",
+                            "languages": language,
                             "format": "json",
                         },
                     )
@@ -150,48 +379,15 @@ async def request_entity_summary(
             detail="Wikipedia is unavailable",
         ) from error
 
-    if not isinstance(payload, dict):
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Wikipedia returned an invalid response",
-        )
-    pages = payload.get("query", {}).get("pages", [])
-    pages = [page for page in pages if isinstance(page, dict)]
     if label == "person":
         wikidata_entities = (
             wikidata_payload.get("entities", {})
             if isinstance(wikidata_payload, dict)
             else {}
         )
-        human_pages = []
-        for candidate in pages:
-            pageprops = candidate.get("pageprops", {})
-            qid = pageprops.get("wikibase_item")
-            entity = wikidata_entities.get(qid, {})
-            if (
-                "disambiguation" not in pageprops
-                and isinstance(entity, dict)
-                and wikidata_entity_is_human(entity)
-            ):
-                human_pages.append(candidate)
-        page = max(
-            human_pages,
-            key=lambda candidate: name_similarity(
-                normalized_query, str(candidate.get("title", ""))
-            ),
-            default=None,
-        )
-        if (
-            page is not None
-            and name_similarity(normalized_query, str(page.get("title", ""))) < 0.45
-        ):
-            page = None
+        page = select_person_page(normalized_query, pages, wikidata_entities, language)
     else:
-        page = min(
-            pages,
-            key=lambda candidate: candidate.get("index", 10**9),
-            default=None,
-        )
+        page = exact_pages[0] if exact_pages else None
 
     if page is None:
         result = EntitySummaryResponse(query=normalized_query, found=False)
@@ -353,14 +549,12 @@ async def get_transcription_job_status(
 ):
     job = await transcription_service.get_job(job_id=job_id)
 
-    if job is None:
+    # A job of a document the user cannot access is reported as missing, so the
+    # response does not reveal whether the job ID exists.
+    role = None
+    if job is not None:
+        role = await document_service.get_access_role(job.document_id, current_user.id)
+    if job is None or role is None:
         raise HTTPException(status_code=404, detail="Transcription job not found")
-
-    role = await document_service.get_access_role(job.document_id, current_user.id)
-    if role is None:
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have access to this document",
-        )
 
     return TranscriptionResponse(job_id=job.id, status=job.status)

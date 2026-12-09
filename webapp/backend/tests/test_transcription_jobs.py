@@ -7,14 +7,18 @@ import pytest
 from fastapi import HTTPException
 
 from app import main
-from app.api.routes.transcriptions import list_active_transcription_jobs
+from app.api.routes.transcriptions import (
+    get_transcription_job_status,
+    list_active_transcription_jobs,
+)
 from app.models.documents import DocumentAccessRole
-from app.workers import transcription as transcription_worker
+from app.models.transcriptions import TranscriptionJobStatus
 from app.services.transcriptions import (
     InvalidTranscriptionLineError,
     TranscriptionLinesUnavailableError,
     TranscriptionService,
 )
+from app.workers import transcription as transcription_worker
 
 
 def document_service(exists=True, role=DocumentAccessRole.VIEWER):
@@ -63,6 +67,57 @@ async def test_active_jobs_require_access_to_the_document(exists, role, status_c
 
     assert error.value.status_code == status_code
     transcription_service.get_active_document_jobs.assert_not_awaited()
+
+
+def job_status_services(owner_id):
+    """A job of a document owned by owner_id; nobody else has access to it."""
+    job = SimpleNamespace(
+        id=uuid4(), document_id=uuid4(), status=TranscriptionJobStatus.IN_PROGRESS
+    )
+
+    async def get_access_role(document_id, user_id):
+        return DocumentAccessRole.OWNER if user_id == owner_id else None
+
+    documents = SimpleNamespace(get_access_role=AsyncMock(side_effect=get_access_role))
+    transcriptions = SimpleNamespace(get_job=AsyncMock(return_value=job))
+    return job, documents, transcriptions
+
+
+async def test_job_status_is_visible_to_the_owner():
+    owner_id = uuid4()
+    job, documents, transcriptions = job_status_services(owner_id)
+
+    response = await get_transcription_job_status(
+        job.id, documents, transcriptions, SimpleNamespace(id=owner_id)
+    )
+
+    assert response.job_id == job.id
+    assert response.status == TranscriptionJobStatus.IN_PROGRESS
+
+
+async def test_job_status_is_hidden_from_other_users():
+    job, documents, transcriptions = job_status_services(owner_id=uuid4())
+
+    with pytest.raises(HTTPException) as error:
+        await get_transcription_job_status(
+            job.id, documents, transcriptions, SimpleNamespace(id=uuid4())
+        )
+
+    # Same answer as for a job that does not exist.
+    assert error.value.status_code == 404
+
+
+async def test_job_status_of_unknown_job_is_not_found():
+    documents = SimpleNamespace(get_access_role=AsyncMock())
+    transcriptions = SimpleNamespace(get_job=AsyncMock(return_value=None))
+
+    with pytest.raises(HTTPException) as error:
+        await get_transcription_job_status(
+            uuid4(), documents, transcriptions, SimpleNamespace(id=uuid4())
+        )
+
+    assert error.value.status_code == 404
+    documents.get_access_role.assert_not_awaited()
 
 
 async def test_fail_unfinished_jobs_commits():

@@ -12,9 +12,9 @@ COPY requirements.txt .
 # match across both indexes (pip's default behaviour).
 RUN uv pip install --system --index-strategy unsafe-best-match -r requirements.txt
 
-# Télécharge les poids au build : le conteneur démarre ensuite sans réseau.
-# PP-OCRv6 medium (zenodo 21788410, Apache-2.0), le meilleur modèle du benchmark
-# (ml-models/reports/leaderboard.md). Le hash garantit qu'on embarque le fichier évalué.
+# Download model weights at build time so the container can start offline.
+# PP-OCRv6 medium (Zenodo 21788410, Apache-2.0) ranked first in the benchmark
+# (ml-models/reports/leaderboard.md). The hash verifies that the bundled file matches the one evaluated.
 ARG PPOCR_URL="https://zenodo.org/records/21788410/files/medium.safetensors?download=1"
 ARG PPOCR_SHA256=15313b51ace64cbfa81f8f6ef25ad64f04e5a6fb7f7823e67b107527bc081ac9
 ARG GLINER_MODEL=urchade/gliner_small-v2.1

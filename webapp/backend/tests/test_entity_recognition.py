@@ -18,7 +18,7 @@ LONDON = {
 
 
 class FakeAsyncClient:
-    # (status, json) renvoyés par le modèle.
+    # (status, json) returned by the model.
     response: tuple[int, object] = (200, {"entities": [LONDON]})
     calls: list[tuple[str, dict]] = []
 
@@ -184,12 +184,14 @@ async def test_save_page_results_links_entities_to_their_transcription():
         {"transcription_id": new_id, "entities": [LONDON]},
         {"transcription_id": existing_id, "entities": []},
     ]
-    # Le texte de cette page a changé sans nouvelles entités : les anciennes partent.
+    # This page's text changed without new entities: the old ones are removed.
     assert repository.deleted_ids == [failed_id]
     assert repository.committed
 
 
 class FakePersonWikipediaClient:
+    calls = []
+
     def __init__(self, **_kwargs):
         pass
 
@@ -199,7 +201,8 @@ class FakePersonWikipediaClient:
     async def __aexit__(self, *_args):
         return None
 
-    async def get(self, url, *_args, **_kwargs):
+    async def get(self, url, *_args, **kwargs):
+        self.calls.append((url, kwargs.get("params", {})))
         if "wikidata.org" in url:
             body = {
                 "entities": {
@@ -210,10 +213,93 @@ class FakePersonWikipediaClient:
                             ]
                         }
                     }
-                    for qid in ("Q1", "Q2")
+                    for qid in ("Q2",)
                 }
             }
         else:
+            body = {
+                "query": {
+                    "pages": [
+                        {
+                            "title": "Eric Sevareid",
+                            "extract": "Eric Sevareid was an American journalist.",
+                            "fullurl": "https://en.wikipedia.org/wiki/Eric_Sevareid",
+                            "pageprops": {"wikibase_item": "Q2"},
+                        },
+                    ]
+                }
+            }
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+
+async def test_person_summary_uses_exact_title_and_human_wikidata_type(monkeypatch):
+    transcriptions._wikipedia_cache.clear()
+    FakePersonWikipediaClient.calls = []
+    monkeypatch.setattr(transcriptions.httpx, "AsyncClient", FakePersonWikipediaClient)
+
+    result = await transcriptions.request_entity_summary(
+        "Eric Sevareid", "person", "en"
+    )
+
+    wikipedia_params = FakePersonWikipediaClient.calls[0][1]
+    assert wikipedia_params["titles"] == "Eric Sevareid"
+    assert "generator" not in wikipedia_params
+    assert result.title == "Eric Sevareid"
+    assert result.summary == "Eric Sevareid was an American journalist."
+
+
+def test_person_name_matching_allows_ocr_errors_and_middle_names():
+    assert (
+        transcriptions.person_name_match_score("Eric Severeid", "Eric Sevareid")
+        >= transcriptions.PERSON_MATCH_THRESHOLD
+    )
+    assert (
+        transcriptions.person_name_match_score("Dennis Brogan", "Denis William Brogan")
+        >= transcriptions.PERSON_MATCH_THRESHOLD
+    )
+    assert transcriptions.person_name_match_score("Eric Severeid", "Dean Rusk") is None
+
+
+def test_deduplicate_pages_keeps_the_best_search_rank():
+    pages = transcriptions.deduplicate_pages(
+        [
+            {"pageid": 1, "title": "Harold Macmillan"},
+            {"pageid": 1, "title": "Harold Macmillan", "index": 1},
+        ]
+    )
+
+    assert pages == [{"pageid": 1, "title": "Harold Macmillan", "index": 1}]
+
+
+class FakeFuzzyWikipediaClient:
+    calls = []
+
+    def __init__(self, **_kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    async def get(self, url, *_args, **kwargs):
+        params = kwargs.get("params", {})
+        self.calls.append((url, params))
+        if "wikidata.org" in url:
+            body = {
+                "entities": {
+                    qid: {
+                        "claims": {
+                            "P31": [
+                                {"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}
+                            ]
+                        }
+                    }
+                    for qid in ("Q1", "Q2", "Q3")
+                }
+            }
+        elif "generator" in params:
             body = {
                 "query": {
                     "pages": [
@@ -229,20 +315,177 @@ class FakePersonWikipediaClient:
                             "fullurl": "https://en.wikipedia.org/wiki/Eric_Sevareid",
                             "pageprops": {"wikibase_item": "Q2"},
                         },
+                        {
+                            "title": "Denis William Brogan",
+                            "extract": "Denis William Brogan was a British historian.",
+                            "fullurl": "https://en.wikipedia.org/wiki/Denis_William_Brogan",
+                            "pageprops": {"wikibase_item": "Q3"},
+                        },
+                    ]
+                }
+            }
+        elif params.get("titles") == "Dennis Brogan":
+            body = {
+                "query": {
+                    "pages": [
+                        {
+                            "title": "Denis William Brogan",
+                            "extract": "Denis William Brogan was a British historian.",
+                            "fullurl": "https://en.wikipedia.org/wiki/Denis_William_Brogan",
+                            "pageprops": {"wikibase_item": "Q3"},
+                        }
+                    ]
+                }
+            }
+        else:
+            body = {"query": {"pages": [{"title": params["titles"], "missing": True}]}}
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+
+@pytest.mark.parametrize(
+    ("query", "expected_title"),
+    [
+        ("Eric Severeid", "Eric Sevareid"),
+        ("Dennis Brogan", "Denis William Brogan"),
+    ],
+)
+async def test_person_summary_uses_safe_fuzzy_fallback(
+    monkeypatch, query, expected_title
+):
+    transcriptions._wikipedia_cache.clear()
+    FakeFuzzyWikipediaClient.calls = []
+    monkeypatch.setattr(transcriptions.httpx, "AsyncClient", FakeFuzzyWikipediaClient)
+
+    result = await transcriptions.request_entity_summary(query, "person", "en")
+
+    assert result.found is True
+    assert result.title == expected_title
+    assert all(
+        call[1].get("titles") != "Dean Rusk" for call in FakeFuzzyWikipediaClient.calls
+    )
+
+
+class FakeSurnameWikipediaClient:
+    def __init__(self, **_kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    async def get(self, url, *_args, **kwargs):
+        params = kwargs.get("params", {})
+        if "wikidata.org" in url:
+            descriptions = {
+                "QK": "35th president of the United States",
+                "QJ": "American politician and mayor",
+                "QA": "German statesman and chancellor",
+                "QH": "German civil servant",
+                "QM": "Prime Minister of the United Kingdom",
+                "QMM": "British politician",
+            }
+            body = {
+                "entities": {
+                    qid: {
+                        "claims": {
+                            "P31": [
+                                {"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}
+                            ]
+                        },
+                        "descriptions": {"en": {"value": description}},
+                    }
+                    for qid, description in descriptions.items()
+                }
+            }
+        elif "generator" not in params:
+            body = {"query": {"pages": [{"title": params["titles"], "missing": True}]}}
+        else:
+            query = params["gsrsearch"]
+            if query == "president kenned~1":
+                candidates = [
+                    (1, "John F. Kennedy", "QK"),
+                    (2, "Jim Kenney", "QJ"),
+                ]
+            elif query == "adenauer~1":
+                candidates = [
+                    (1, "Konrad Adenauer", "QA"),
+                    (2, "Hans Globke", "QH"),
+                ]
+            else:
+                candidates = [
+                    (1, "Harold Macmillan", "QM"),
+                    (7, "Maurice Macmillan", "QMM"),
+                ]
+            body = {
+                "query": {
+                    "pages": [
+                        {
+                            "index": index,
+                            "title": title,
+                            "fullurl": "https://en.wikipedia.org/wiki/"
+                            + title.replace(" ", "_"),
+                            "pageprops": {"wikibase_item": qid},
+                        }
+                        for index, title, qid in candidates
                     ]
                 }
             }
         return httpx.Response(200, json=body, request=httpx.Request("GET", url))
 
 
-async def test_person_summary_uses_fuzzy_name_and_human_wikidata_type(monkeypatch):
+@pytest.mark.parametrize(
+    ("query", "expected_title"),
+    [
+        ("President Kenned", "John F. Kennedy"),
+        ("Dr. Adenauer", "Konrad Adenauer"),
+        ("Mr. Macmillan", "Harold Macmillan"),
+    ],
+)
+async def test_person_summary_can_use_a_safe_surname_fallback(
+    monkeypatch, query, expected_title
+):
     transcriptions._wikipedia_cache.clear()
-    monkeypatch.setattr(transcriptions.httpx, "AsyncClient", FakePersonWikipediaClient)
+    monkeypatch.setattr(transcriptions.httpx, "AsyncClient", FakeSurnameWikipediaClient)
+
+    result = await transcriptions.request_entity_summary(query, "person", "en")
+
+    assert result.found is True
+    assert result.title == expected_title
+
+
+class FakeMissingWikipediaClient:
+    def __init__(self, **_kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    async def get(self, url, *_args, **_kwargs):
+        body = {
+            "query": {
+                "pages": [
+                    {
+                        "title": "A different place",
+                        "extract": "This must not be used as a substitute.",
+                    }
+                ]
+            }
+        }
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+
+async def test_summary_does_not_substitute_a_different_article(monkeypatch):
+    transcriptions._wikipedia_cache.clear()
+    monkeypatch.setattr(transcriptions.httpx, "AsyncClient", FakeMissingWikipediaClient)
 
     result = await transcriptions.request_entity_summary(
-        "Eric Severeid", "person", "en"
+        "A place without an article", "location", "en"
     )
 
-    assert transcriptions.fuzzy_person_query("Eric Severeid") == "Eric~1 Severeid~1"
-    assert result.title == "Eric Sevareid"
-    assert result.summary == "Eric Sevareid was an American journalist."
+    assert result.found is False
+    assert result.title is None

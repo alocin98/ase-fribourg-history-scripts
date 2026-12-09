@@ -20,9 +20,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Les jobs tournent dans ce processus (BackgroundTasks) : ceux encore en cours au
-    # démarrage ont été interrompus par un redémarrage et ne finiront jamais. Sans
-    # cela, la page les afficherait « en cours » indéfiniment.
+    # Jobs run in this process (BackgroundTasks): any job still running at startup
+    # was interrupted by a restart and will never finish. Without this cleanup,
+    # the page would show it as "in progress" forever.
     try:
         async with session_factory() as session:
             count = await get_service(session).fail_unfinished_jobs()

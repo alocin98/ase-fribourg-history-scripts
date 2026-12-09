@@ -83,3 +83,14 @@ check: $(FRONTEND_DIR)/node_modules
 	$(MAKE) -C $(BACKEND_DIR) check
 	$(MAKE) -C $(ML_BACKEND_DIR) check
 	cd $(FRONTEND_DIR) && npm run format:check && npm run lint && npm run typecheck && npm test
+
+.PHONY: test-api test-e2e test-smoke
+
+test-api:
+	bash testing/run-smoke.sh api
+
+test-e2e:
+	bash testing/run-smoke.sh e2e
+
+test-smoke:
+	bash testing/run-smoke.sh

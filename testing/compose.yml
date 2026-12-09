@@ -1,0 +1,64 @@
+services:
+  api:
+    build: ../webapp/backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://smoke:smoke@db:5432/smoke
+      API_STR: /api
+      API_TITLE: Smoke API
+      API_DESCRIPTION: Smoke tests
+      API_VERSION: 0.0.0
+      MAX_UPLOAD_SIZE: 1048576
+      BUCKET_URL: http://seaweedfs:8333
+      BUCKET_NAME: documents
+      BUCKET_ACCESS_KEY: smoke
+      BUCKET_SECRET_KEY: smoke
+      MODEL_BACKEND_URL: http://model:8001
+      MODEL_REQUEST_TIMEOUT: 10
+      WEB_CONCURRENCY: 1
+    ports:
+      - '127.0.0.1::8000'
+    depends_on:
+      db:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+      model:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/utils/health-check', timeout=2)",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: smoke
+      POSTGRES_PASSWORD: smoke
+      POSTGRES_DB: smoke
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'smoke', '-d', 'smoke']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    command: server -dir=/data -s3
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8333/']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  model:
+    image: python:3.12-alpine
+    command: python /model-stub.py
+    volumes:
+      - ./fixtures/model-stub.py:/model-stub.py:ro

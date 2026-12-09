@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import '../../i18n'
 import EntitiesToggle from './EntitiesToggle'
 
-// Une pastille de couleur par type d'entité dans la légende.
+// The legend shows one colored dot per entity type.
 const legendDots = (container: HTMLElement) => container.querySelectorAll('i').length
 
 describe('EntitiesToggle', () => {

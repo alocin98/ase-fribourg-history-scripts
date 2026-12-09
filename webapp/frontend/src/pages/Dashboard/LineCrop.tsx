@@ -4,22 +4,22 @@ type Props = {
   src: string
   size: [number, number]
   bbox: BBox
-  // Hauteur maximale de l'extrait ; la largeur suit le rapport de la ligne.
+  // Maximum crop height. Width follows the line's aspect ratio.
   maxHeightRem: number
   label: string
 }
 
-// Extrait de l'image limité au cadre d'une ligne, par un fond recadré.
+// Crop the background image to the line's bounding box.
 export default function LineCrop({ src, size: [width, height], bbox, maxHeightRem, label }: Props) {
   const [left, top, right, bottom] = bbox
   const cropWidth = Math.max(right - left, 1)
   const cropHeight = Math.max(bottom - top, 1)
 
-  // On agrandit l'image entière pour que le cadre remplisse la boîte...
+  // Scale the full image until the bounding box fills the container.
   const zoomX = (width / cropWidth) * 100
   const zoomY = (height / cropHeight) * 100
-  // ...puis on la décale pour que le coin du cadre soit dans le coin de la boîte.
-  // En CSS, 0 % aligne le bord gauche de l'image, 100 % son bord droit.
+  // Then shift the image so the bounding box and container corners line up.
+  // In CSS, 0% aligns the image's left edge and 100% aligns its right edge.
   let positionX = 0
   if (width !== cropWidth) positionX = (left / (width - cropWidth)) * 100
   let positionY = 0

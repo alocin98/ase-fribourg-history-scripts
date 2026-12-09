@@ -1,4 +1,4 @@
-// Page /register : crée le compte, puis ouvre la session et va sur /app.
+// The /register page creates an account, starts a session, and opens /app.
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -39,7 +39,7 @@ export default function RegisterPage() {
     setFormData((current) => ({ ...current, [fieldName]: value }))
   }
 
-  // Refuse un formulaire incomplet ou deux mots de passe différents, puis crée le compte.
+  // Require all fields and matching passwords before creating the account.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const name = formData.name.trim()
@@ -100,7 +100,7 @@ export default function RegisterPage() {
         </HeaderMenu>
       </nav>
 
-      {/* Nom et email sur la première ligne, les deux mots de passe sur la seconde. */}
+      {/* Place the name and email on the first row and both passwords on the second. */}
       <main
         className={`mx-auto flex min-h-0 w-full max-w-[760px] flex-1 items-center px-5 py-4 max-lg:items-start max-lg:overflow-y-auto max-lg:pt-4 sm:px-8 md:max-lg:pt-12 ${enterAnimation}`}
       >

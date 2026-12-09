@@ -21,15 +21,15 @@ class InvalidTranscriptionLineError(Exception):
 
 @dataclass
 class PageResult:
-    """Ce que le worker a produit pour une page, prêt à être enregistré."""
+    """What the worker produced for a page, ready to be saved."""
 
     page_id: UUID
-    # Transcription déjà en base (None si la page n'en avait pas).
+    # Transcription already in the database (None if the page had none).
     transcription_id: UUID | None
-    # Nouvelle transcription (page_id, text, lines, image_width, image_height),
-    # None si celle en base est déjà complète.
+    # New transcription (page_id, text, lines, image_width, image_height),
+    # None if the one in the database is already complete.
     transcription: dict[str, object] | None
-    # Entités trouvées dans le texte, None si la reconnaissance a échoué.
+    # Entities found in the text, None if recognition failed.
     entities: list[dict] | None
 
 
@@ -81,7 +81,7 @@ class TranscriptionService:
         return await self.repository.get_active_transcription_jobs(document_id)
 
     async def fail_unfinished_jobs(self) -> int:
-        """Marque en échec les jobs qu'aucun worker ne terminera plus."""
+        """Mark as failed the jobs that no worker will ever finish."""
         count = await self.repository.fail_unfinished_transcription_jobs()
         await self.repository.commit()
         return count
@@ -203,7 +203,7 @@ class TranscriptionService:
         return saved
 
     async def save_page_results(self, results: list[PageResult]) -> None:
-        """Enregistre, dans une même transaction, les transcriptions et leurs entités."""
+        """Save the transcriptions and their entities in a single transaction."""
         saved_ids = await self.repository.save_page_transcriptions(
             [result.transcription for result in results if result.transcription]
         )
@@ -219,8 +219,8 @@ class TranscriptionService:
                     {"transcription_id": transcription_id, "entities": result.entities}
                 )
             elif result.transcription is not None:
-                # Texte refait mais entités en échec : les anciennes ne correspondent
-                # plus au texte, on les retire pour que la page soit refaite.
+                # Text redone but entity recognition failed: the old entities no
+                # longer match the text, so remove them and the page is redone.
                 stale_ids.append(transcription_id)
 
         await self.repository.delete_transcription_entities(stale_ids)

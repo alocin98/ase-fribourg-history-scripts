@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { EntityLabel } from '../../api/transcription'
 
-// Mêmes teintes que le surlignage des entités dans les lignes.
+// Use the same colors as the entity highlights in the transcript.
 const legendColors: Record<EntityLabel, string> = {
   person: 'bg-[#c0789a]',
   date: 'bg-[#d9a53f]',
@@ -14,7 +14,7 @@ type Props = {
   onChange: (checked: boolean) => void
 }
 
-// Interrupteur qui affiche les personnes, dates et lieux dans la transcription, avec la légende.
+// Toggle highlights for people, dates, and places in the transcript and show the legend.
 export default function EntitiesToggle({ checked, onChange }: Props) {
   const { t } = useTranslation()
 

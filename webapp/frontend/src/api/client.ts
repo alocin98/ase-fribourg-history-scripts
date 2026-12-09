@@ -1,5 +1,5 @@
-// Client HTTP pour l'API FastAPI. La session est un cookie HTTP-only ;
-// les requêtes qui modifient l'état envoient aussi le jeton CSRF.
+// HTTP client for the FastAPI API. The session uses an HTTP-only cookie.
+// Requests that change state also send the CSRF token.
 
 const API_URL = import.meta.env.VITE_API_URL ?? '/api'
 const CSRF_COOKIE = 'ase_csrf'
@@ -22,7 +22,7 @@ function readCookie(name: string): string | null {
 
 let csrfRequest: Promise<string> | null = null
 
-// Récupère un jeton CSRF. Le cookie est lisible, le même jeton part dans l'en-tête.
+// Fetch a CSRF token. Read the cookie and send the same token in the header.
 export function ensureCsrf(force = false): Promise<string> {
   if (!force) {
     const existing = readCookie(CSRF_COOKIE)
@@ -52,7 +52,7 @@ function isUnsafe(method: string): boolean {
 async function send(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase()
   const headers = new Headers(init.headers)
-  // Le navigateur définit lui-même le Content-Type multipart (avec la boundary) pour un FormData.
+  // The browser sets the multipart Content-Type and boundary for FormData.
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (isUnsafe(method)) headers.set(CSRF_HEADER, await ensureCsrf())
 
@@ -103,7 +103,7 @@ function filenameFromDisposition(header: string | null): string | null {
   return plain?.[1]?.trim() || null
 }
 
-// Pour les téléchargements (PDF, ZIP, …) : renvoie le fichier binaire et un nom éventuel.
+// Downloads such as PDFs and ZIPs return binary data and an optional filename.
 export async function requestBlob(
   path: string,
   init: RequestInit = {},
