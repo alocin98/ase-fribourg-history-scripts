@@ -154,7 +154,7 @@ export default function WelcomePage() {
       </header>
 
       <main
-        className={`relative z-10 flex transition-[transform,opacity] duration-500 ease-in ${isExiting ? '-translate-y-10 opacity-0' : ''} min-h-0 w-full flex-1 items-center px-5 sm:px-8 lg:px-12 max-[860px]:overflow-y-auto max-[860px]:pb-6 max-sm:items-start max-sm:pt-4 sm:max-[860px]:items-end-safe`}
+        className={`relative z-10 flex transition-[transform,opacity] duration-500 ease-in ${isExiting ? 'opacity-0' : ''} min-h-0 w-full flex-1 items-center px-5 sm:px-8 lg:px-12 max-[860px]:overflow-y-auto max-[860px]:pb-6 max-sm:items-start max-sm:pt-4 sm:max-[860px]:items-end-safe`}
       >
         <div className="w-full max-w-[36rem]">
           <p className="m-0 flex items-center gap-3 text-[0.72rem] font-semibold tracking-[0.22em] text-gold-soft uppercase">
