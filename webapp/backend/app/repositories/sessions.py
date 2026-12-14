@@ -54,6 +54,14 @@ class SessionRepository:
         await self.session.delete(auth_session)
         await self.session.commit()
 
+    async def revoke_other_sessions(self, user_id: UUID, keep_id: UUID) -> None:
+        await self.session.execute(
+            delete(AuthSession).where(
+                AuthSession.user_id == user_id, AuthSession.id != keep_id
+            )
+        )
+        await self.session.commit()
+
     async def revoke_expired(self) -> None:
         await self.session.execute(
             delete(AuthSession).where(AuthSession.expires_at <= datetime.now(UTC))

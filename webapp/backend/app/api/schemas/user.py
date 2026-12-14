@@ -35,6 +35,8 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = Field(default=None, max_length=255)
     name: str | None = Field(default=None, min_length=1, max_length=100)
     password: str | None = Field(default=None, min_length=MIN_PASSWORD_LENGTH)
+    # Required to change the email or the password.
+    current_password: str | None = None
 
     @field_validator("password")
     @classmethod
