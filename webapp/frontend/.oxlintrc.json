@@ -1,8 +1,159 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
+  "plugins": ["react", "typescript", "oxc", "import"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "import/no-cycle": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/components/**",
+        "src/config/**",
+        "src/hooks/**",
+        "src/lib/**",
+        "src/types/**",
+        "src/utils/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app", "@/app/**", "**/app/**"],
+                "message": "Shared modules must not import from the app layer (unidirectional flow: shared -> features -> app)."
+              },
+              {
+                "group": ["@/features", "@/features/**", "**/features/**"],
+                "message": "Shared modules must not import from features (unidirectional flow: shared -> features -> app)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/auth/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app", "@/app/**", "**/app/**"],
+                "message": "Features must not import from the app layer (unidirectional flow: shared -> features -> app)."
+              },
+              {
+                "group": [
+                  "@/features/documents",
+                  "@/features/documents/**",
+                  "**/features/documents/**",
+                  "../documents",
+                  "../documents/**",
+                  "../../documents",
+                  "../../documents/**",
+                  "@/features/transcriptions",
+                  "@/features/transcriptions/**",
+                  "**/features/transcriptions/**",
+                  "../transcriptions",
+                  "../transcriptions/**",
+                  "../../transcriptions",
+                  "../../transcriptions/**"
+                ],
+                "message": "Cross-feature imports are forbidden. Compose features in src/app/ instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/documents/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app", "@/app/**", "**/app/**"],
+                "message": "Features must not import from the app layer (unidirectional flow: shared -> features -> app)."
+              },
+              {
+                "group": [
+                  "@/features/auth",
+                  "@/features/auth/**",
+                  "**/features/auth/**",
+                  "../auth",
+                  "../auth/**",
+                  "../../auth",
+                  "../../auth/**",
+                  "@/features/transcriptions",
+                  "@/features/transcriptions/**",
+                  "**/features/transcriptions/**",
+                  "../transcriptions",
+                  "../transcriptions/**",
+                  "../../transcriptions",
+                  "../../transcriptions/**"
+                ],
+                "message": "Cross-feature imports are forbidden. Compose features in src/app/ instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/transcriptions/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app", "@/app/**", "**/app/**"],
+                "message": "Features must not import from the app layer (unidirectional flow: shared -> features -> app)."
+              },
+              {
+                "group": [
+                  "@/features/auth",
+                  "@/features/auth/**",
+                  "**/features/auth/**",
+                  "../auth",
+                  "../auth/**",
+                  "../../auth",
+                  "../../auth/**",
+                  "@/features/documents",
+                  "@/features/documents/**",
+                  "**/features/documents/**",
+                  "../documents",
+                  "../documents/**",
+                  "../../documents",
+                  "../../documents/**"
+                ],
+                "message": "Cross-feature imports are forbidden. Compose features in src/app/ instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/app/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/features/*/**", "**/features/*/**"],
+                "message": "Import features only through their public API (@/features/<feature>)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

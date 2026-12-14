@@ -6,15 +6,15 @@ Stack: React, TypeScript, Vite, and Tailwind CSS v4. Routing uses React Router. 
 
 ## Pages
 
-- `/` — `WelcomePage.tsx`: landing page
-- `/login` — `auth/LoginPage.tsx`: sign in
-- `/register` — `auth/RegisterPage.tsx`: create an account
-- `/app/documents` — `Dashboard/DocumentsPage.tsx`: my documents and **Shared with me**
-- `/app/documents/:id/overview` — `Dashboard/DocumentOverviewPage.tsx`: images (IIIF), transcription, export, sharing
+- `/` — `src/app/routes/landing.tsx`: landing page
+- `/login` — `src/app/routes/auth/login.tsx`: sign in
+- `/register` — `src/app/routes/auth/register.tsx`: create an account
+- `/app/documents` — `src/app/routes/app/documents.tsx`: my documents and **Shared with me**
+- `/app/documents/:documentId/overview` — `src/app/routes/app/document-overview.tsx`: images (IIIF), transcription, export, sharing
 
 Unknown routes redirect to `/`. Without a session, `/app/*` redirects to `/login`. With an open session, `/login` and `/register` redirect to `/app/documents`.
 
-The signed-in shell (`DocumentsFrame`) shows the logo, transcription search, **My documents**, language switcher, and sign out. There is no sidebar and no profile page.
+The signed-in shell (`src/components/layouts/DashboardLayout.tsx`) shows the logo, an optional centered header slot (transcription search on the document page), **My documents**, language switcher, and sign out. There is no sidebar and no profile page.
 
 ## Recent frontend features
 
@@ -58,35 +58,53 @@ Auth matches the backend: HTTP-only `ase_session` cookie, and CSRF token `ase_cs
 
 In development, Vite proxies `/api` to `http://127.0.0.1:8000` (with `changeOrigin` and `xfwd` for proxy headers).
 
-## File layout
+## Architecture & file layout
 
-```
+The frontend follows the [Bulletproof React](https://github.com/alan2207/bulletproof-react) feature-based architecture with unidirectional imports (`shared -> features -> app`), enforced by Oxlint in `.oxlintrc.json`:
+
+```text
 src/
   main.tsx
-  App.tsx
   index.css
-  api/
-    client.ts
-    auth.ts
-    documents.ts
-    transcription.ts
-  auth/
-    AuthProvider.tsx
+  app/
+    index.tsx
+    provider.tsx
+    router.tsx
+    routes/
+      landing.tsx
+      auth/
+        login.tsx
+        register.tsx
+      app/
+        documents.tsx
+        document-overview.tsx
+  assets/
   components/
-    Brand.tsx
-    LanguageSwitcher.tsx
-    ConfirmDialog.tsx
-  i18n/
-  pages/
-    WelcomePage.tsx
-    auth/
-    Dashboard/
-      DocumentsFrame.tsx
-      DocumentsPage.tsx
-      DocumentOverviewPage.tsx
-      PageImage.tsx
-      ShareDialog.tsx
-      TranscriptionSearch.tsx
+    layouts/
+      DashboardLayout.tsx
+      HeaderMenu.tsx
+    ui/
+      Brand.tsx
+      ConfirmDialog.tsx
+      DustLayer.tsx
+      LanguageSwitcher.tsx
+  config/
+    env.ts
+    paths.ts
+  features/
+    auth/            # AuthLayout, AuthMotionLayout, LoginForm, RegisterForm, useAuthTransition
+    documents/       # Documents API, DocumentsList, DocumentDialog, DocumentActions, DocumentDescription, PageList, ShareDialog, UploadDocumentDialog, useDocuments
+    transcriptions/  # Transcription API, PageImage, PageTranscript, TranscriptionLine, TranscriptionEditor, LineCrop/LineSource/LineDialog, ratings, entities, TranscriptionSearch
+  lib/
+    api-client.ts
+    auth-api.ts
+    auth-context.ts
+    auth-provider.tsx
+    i18n/
+  testing/
+    setup.ts
+  types/
+    api.ts
 ```
 
 ## Getting started

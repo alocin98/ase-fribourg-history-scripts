@@ -1,9 +1,9 @@
 @import 'tailwindcss';
 
-@source "./pages";
+@source "./app";
 @source "./components";
-@source "./auth";
-@source "./App.tsx";
+@source "./features";
+@source "./lib";
 
 /* App color palette. Pages primarily use Tailwind classes. */
 @theme {

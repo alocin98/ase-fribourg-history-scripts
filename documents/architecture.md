@@ -22,7 +22,7 @@ flowchart LR
 
 | Component | Responsibility | Local port |
 | --- | --- | --- |
-| Frontend (`webapp/frontend`) | UI: upload, browse pages, read and search transcriptions. `src/api/*` is the only code that calls the backend. | Vite dev server; proxies `/api` to the backend |
+| Frontend (`webapp/frontend`) | UI: upload, browse pages, read and search transcriptions. Feature-based architecture (Bulletproof React); `src/lib/api-client.ts` and feature `api/` modules are the only code that calls the backend. | Vite dev server; proxies `/api` to the backend |
 | Backend (`webapp/backend`) | Users, sessions, documents, pages, sharing, transcription jobs. The only service that talks to the database and storage. | `API_PORT` (8000) |
 | PostgreSQL | Persistent data. Schema managed with Alembic (`webapp/backend/alembic`). | `DB_PORT` (5432) |
 | SeaweedFS | S3-compatible object storage for uploads and page images. | `S3_PORT` (8333) |
@@ -75,7 +75,7 @@ session per request. Authentication is also a dependency: `get_current_user`
 ## A request end to end: transcribing a page
 
 1. **Frontend.** The user clicks *Transcribe*. `transcribePage` in
-   `src/api/transcription.ts` sends
+   `src/features/transcriptions/api/transcription.ts` sends
    `POST /api/transcriptions/document/{document_id}/pages/{page_id}` with the
    session cookie and CSRF header.
 2. **Route.** `create_page_transcription` (`api/routes/transcriptions.py`) gets
@@ -137,9 +137,41 @@ locally with `make check` at the repository root.
 | Workflow | Checks |
 | --- | --- |
 | `backend.yml` | Ruff format and lint, import-linter layers, pytest, Alembic migrations against PostgreSQL (`upgrade`, `check`, `downgrade`/`upgrade`), Docker build |
-| `frontend.yml` | Prettier, Oxlint, TypeScript, Vitest, Docker build |
+| `frontend.yml` | Prettier, Oxlint (including unidirectional architecture rules), TypeScript, Vitest, Docker build |
 | `ml-backend.yml` | Ruff format and lint, pytest with a fake pipeline (no model download), Docker build |
 | `ml-benchmark.yml` | Lint and tests of the benchmark code in `ml-models/benchmark` |
 
 OCR quality is measured separately with the benchmark in `ml-models/benchmark`;
 results are in [the leaderboard](../ml-models/reports/leaderboard.md).
+
+
+## Frontend architecture
+
+The frontend follows the [Bulletproof React](https://github.com/alan2207/bulletproof-react)
+feature-based architecture with unidirectional dependency flow:
+
+```text
+shared (config, types, lib, components)  ──▶  features/*  ──▶  app (provider, router, routes)
+```
+
+```text
+src/
+├── app/          application setup: provider, router, and route pages composing features
+├── assets/       static assets
+├── components/   shared, domain-agnostic UI (ui/) and shell layouts (layouts/)
+├── config/       environment variables (env.ts) and route path helpers (paths.ts)
+├── features/     self-contained domain modules: auth, documents, transcriptions
+├── lib/          preconfigured core modules: api-client, session auth, i18n
+├── testing/      Vitest / React Testing Library setup
+└── types/        shared API entity types
+```
+
+Each feature folder (`src/features/<name>/`) encapsulates its own `api/`,
+`components/`, `hooks/`, `types/`, and `utils/`, and exposes a single public
+entry point (`index.ts`). Features never import from one another or from `app/`;
+instead, route pages in `src/app/routes/` compose features together (for example,
+`src/app/routes/app/document-overview.tsx` composes `documents` and
+`transcriptions` inside `DashboardLayout`).
+
+CI enforces these boundaries with Oxlint (`no-restricted-imports` overrides and
+`import/no-cycle` in `webapp/frontend/.oxlintrc.json`, run with `npm run lint`).

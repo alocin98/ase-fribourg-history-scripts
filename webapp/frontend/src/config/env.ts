@@ -1,0 +1,4 @@
+// Centralized runtime environment configuration.
+export const env = {
+  API_URL: import.meta.env.VITE_API_URL ?? '/api',
+} as const

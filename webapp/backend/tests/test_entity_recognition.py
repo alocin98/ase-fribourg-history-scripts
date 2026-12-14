@@ -489,3 +489,99 @@ async def test_summary_does_not_substitute_a_different_article(monkeypatch):
 
     assert result.found is False
     assert result.title is None
+
+
+class FakeRedirectWikipediaClient:
+    """Title lookup of "Christ" redirected to the article "Jesus"."""
+
+    redirect = {"from": "Christ", "to": "Jesus"}
+    human = True
+    calls = []
+
+    def __init__(self, **_kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    async def get(self, url, *_args, **kwargs):
+        params = kwargs.get("params", {})
+        self.calls.append((url, params))
+        if "wikidata.org" in url:
+            claims = (
+                {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}]}
+                if self.human
+                else {}
+            )
+            body = {"entities": {"Q302": {"claims": claims}}}
+        elif "generator" in params:
+            body = {"query": {"pages": []}}
+        else:
+            body = {
+                "query": {
+                    "redirects": [self.redirect],
+                    "pages": [
+                        {
+                            "title": "Jesus",
+                            "extract": "Jesus was a first-century Jewish preacher.",
+                            "fullurl": "https://en.wikipedia.org/wiki/Jesus",
+                            "pageprops": {"wikibase_item": "Q302"},
+                        }
+                    ],
+                }
+            }
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+
+@pytest.fixture
+def redirect_client(monkeypatch):
+    transcriptions._wikipedia_cache.clear()
+    FakeRedirectWikipediaClient.calls = []
+    monkeypatch.setattr(
+        transcriptions.httpx, "AsyncClient", FakeRedirectWikipediaClient
+    )
+    return FakeRedirectWikipediaClient
+
+
+@pytest.mark.parametrize("query", ["Christ", "christ"])
+async def test_person_summary_follows_wikipedia_redirect(redirect_client, query):
+    result = await transcriptions.request_entity_summary(query, "person", "en")
+
+    assert result.found is True
+    assert result.title == "Jesus"
+    assert result.summary == "Jesus was a first-century Jewish preacher."
+    # The redirect is trusted like an exact title: no fuzzy search is needed.
+    assert not any("generator" in params for _url, params in redirect_client.calls)
+
+
+async def test_location_summary_follows_wikipedia_redirect(redirect_client):
+    result = await transcriptions.request_entity_summary("Christ", "location", "en")
+
+    assert result.title == "Jesus"
+
+
+async def test_person_summary_rejects_redirect_to_a_non_human(
+    redirect_client, monkeypatch
+):
+    monkeypatch.setattr(redirect_client, "human", False)
+
+    result = await transcriptions.request_entity_summary("Christ", "person", "en")
+
+    assert result.found is False
+
+
+async def test_summary_does_not_follow_redirect_to_a_section(
+    redirect_client, monkeypatch
+):
+    monkeypatch.setattr(
+        redirect_client,
+        "redirect",
+        {"from": "Christ", "to": "Jesus", "tofragment": "Names and titles"},
+    )
+
+    result = await transcriptions.request_entity_summary("Christ", "location", "en")
+
+    assert result.found is False
