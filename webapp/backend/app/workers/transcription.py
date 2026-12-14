@@ -49,6 +49,13 @@ def model_url(path: str) -> str:
     return f"{settings.MODEL_BACKEND_URL.rstrip('/')}{path}"
 
 
+def model_headers() -> dict[str, str]:
+    """Authorization header expected by the ML backend when it has a token."""
+    if not settings.MODEL_BACKEND_TOKEN:
+        return {}
+    return {"Authorization": f"Bearer {settings.MODEL_BACKEND_TOKEN}"}
+
+
 async def transcribe_image(page: Page) -> dict[str, object]:
     """Send the page image to the model and return the transcription to save."""
     # Download the image into a temporary directory.
@@ -58,7 +65,7 @@ async def transcribe_image(page: Page) -> dict[str, object]:
         await download_file_to_path(page.image_key, str(image_path))
 
         with image_path.open("rb") as image_file:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(headers=model_headers()) as client:
                 response = await client.post(
                     model_url("/predict"),
                     files={
@@ -115,7 +122,7 @@ async def recognize_entities(text: str) -> list[dict]:
     if not text.strip():
         return []
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(headers=model_headers()) as client:
         response = await client.post(
             model_url("/entities"),
             json={"text": text, "threshold": ENTITY_THRESHOLD},

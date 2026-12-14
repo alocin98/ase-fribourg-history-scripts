@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     BUCKET_SECRET_KEY: str
 
     MODEL_BACKEND_URL: str
+    # Shared token sent to the ML backend (its ML_API_TOKEN); empty = none.
+    MODEL_BACKEND_TOKEN: str = ""
     MODEL_REQUEST_TIMEOUT: float = 300.0
 
 
