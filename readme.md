@@ -51,6 +51,21 @@ The code is organized as follows:
   |- ml-backend: code for the deployed ml backend
 ```
 
+## Important topics to point out
+
+**Microservice Architecture**
+Looking at the [Architecture](./documents/architecture.md), we tried to split the code into services that make sense. We ended up having a frontend with 2 seperated backends: One for the document handling and one for ML Jobs. Both are built with the same architecture in mind but by splitting the concirns to those two services, we could increment much cleaner. The Team was a bit split into ML experts and Software experts so both now have their own space in the repo and can develop independently.
+
+**IIIF Implementation**
+When zooming in and moving around a document, the IIIF viewer requests a lot of small image tiles at different zoom levels. We started by using Pillow for the image processing but quickly realised that we were doing a lot of unnecessary work by loading and transforming the image for each request. Looking at our [IIIF Implementation](./webapp/backend/app/api/dependencies/iiif.py), one can see that we switched to pyvips. With the help of random-access loading, we can crop the requested region before resizing and encoding it. This makes serving tiles much more efficient, especially when working with large scans of historic documents.
+
+**Transcription Jobs**
+When a user wants to transcribe a document, we never really know how many pages we have to process and how long it will take. To avoid long waiting times and timeouts, we decided to run the transcription in the background by implementing jobs and long-polling instead of long-running HTTP Requests. The user gets a job ID right away when starting a new transcription job. Looking at our [Transcription Worker](./webapp/backend/app/workers/transcription.py), one can see how we process each page through the ML backend. We start with line segmentation and handwriting recognition and then use the resulting text for entity recognition. What we really like about this approach is that we can easily add more processing steps in the future while the user can continue working with the webapp. We also skip pages that have already been processed and make sure that one failing page does not stop the transcription of the remaining document.
+
+**Transcription Model**
+Looking at the [Leaderboard](./ml-models/reports/leaderboard.md), one can see that we were putting effort into trying to find a good model that fits our needs for transcribing historic documents. We started with a TrOCR Model but the performance was not what we wanted. It had a character error rate of 67.8% on historic manuscripts. We did a lot of research to find better models and ended up finding two really good ones: Churro 3B and PP-OCRv6 medium. With the help of those models we could push the character error rate down to only 15.8% at a speed of 6.4s per page.
+
+
 ## ML Models
 
 [ML experiments](./ml-models/readme.md) · [Leaderboard](./ml-models/reports/leaderboard.md)
