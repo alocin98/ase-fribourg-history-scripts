@@ -108,8 +108,8 @@ model backend URL, and ports in `.env`. The main settings are:
 | `MAX_UPLOAD_SIZE` | Maximum ZIP or image size in bytes | `524288000` |
 | `BUCKET_URL` | SeaweedFS S3 endpoint used by the API | `http://seaweedfs:8333` |
 | `BUCKET_NAME` | S3 bucket for document files | `documents` |
-| `BUCKET_ACCESS_KEY` | S3 access key | `local` |
-| `BUCKET_SECRET_KEY` | S3 secret key | `local` |
+| `BUCKET_ACCESS_KEY` | S3 access key; also the only SeaweedFS S3 identity in Docker Compose | `local` (random outside local dev) |
+| `BUCKET_SECRET_KEY` | S3 secret key; also the only SeaweedFS S3 identity in Docker Compose | `local` (random outside local dev) |
 | `MODEL_BACKEND_URL` | ML backend URL used for transcription jobs | `http://host.docker.internal:8001` |
 | `SESSION_COOKIE_SECURE` | Send session cookies only over HTTPS | `false` locally, `true` in production |
 | `SESSION_COOKIE_SAMESITE` | Session cookie SameSite policy | `lax` |
@@ -123,6 +123,10 @@ If running the API directly on the host, replace `db` with `localhost` and use
 `http://localhost:8333` for `BUCKET_URL`. The default frontend runs on port
 5173, so its origin must be included in `CORS_ORIGINS` when developing outside
 the Docker network.
+
+All ports of the Compose stack are published on `127.0.0.1` only. SeaweedFS is
+started with an S3 identity built from `BUCKET_ACCESS_KEY` / `BUCKET_SECRET_KEY`:
+without one, its S3 gateway answers anonymous requests.
 
 ## Running locally with Docker
 

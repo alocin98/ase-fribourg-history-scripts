@@ -26,6 +26,8 @@ Workflow: merge feature branches into `dev`, check them on the dev URL, then mer
 
 **Persistent storage:** backend volume `w2k4ch2ikgw8ahv93qjmg90f-manuscript-ai-documents` mounted at `/data/documents` (uploaded ZIPs and page images). Database data lives in the Coolify-managed Postgres volume.
 
+**Object storage (to verify, #137):** page images now live in SeaweedFS (S3). The SeaweedFS service must run with an S3 identity (`weed server -s3 -s3.config=…`) whose keys match `BUCKET_ACCESS_KEY` / `BUCKET_SECRET_KEY`, and port 8333 must not be published or given a domain: without an identity its S3 gateway answers anonymous requests.
+
 **DNS / HTTPS:** covered by the existing wildcard `*.coffee-journal.com → 159.69.22.208`; Let's Encrypt certificate issued by Coolify's Traefik proxy.
 
 ## Configuration
