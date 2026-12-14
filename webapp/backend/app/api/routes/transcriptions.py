@@ -27,9 +27,23 @@ from app.api.schemas.transcriptions import (
 )
 from app.models.documents import DocumentAccessRole
 from app.models.user import User
+from app.services.transcriptions import JobAlreadyRunningError, TooManyJobsError
 from app.workers.queue import enqueue_document_transcription, enqueue_page_transcription
 
 router = APIRouter(prefix="/transcriptions", tags=["transcriptions"])
+
+
+def job_limit_error(error: Exception) -> HTTPException:
+    if isinstance(error, JobAlreadyRunningError):
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A transcription job is already running for this document or page",
+        )
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Too many transcription jobs are running. Try again later.",
+    )
+
 
 WIKIPEDIA_CACHE_TTL_SECONDS = 24 * 60 * 60
 PERSON_MATCH_THRESHOLD = 0.84
@@ -458,9 +472,12 @@ async def create_document_transcription_job(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    jobs = await transcription_service.create_document_job(
-        document_id=document_id, owner_id=current_user.id
-    )
+    try:
+        jobs = await transcription_service.create_document_job(
+            document_id=document_id, owner_id=current_user.id
+        )
+    except (JobAlreadyRunningError, TooManyJobsError) as error:
+        raise job_limit_error(error) from error
 
     enqueue_document_transcription(background_tasks, jobs.id)
 
@@ -498,9 +515,12 @@ async def create_page_transcription(
     if page is None:
         raise HTTPException(status_code=404, detail="Document or Page not found")
 
-    jobs = await transcription_service.create_page_job(
-        document_id=document_id, page_id=page_id, owner_id=current_user.id
-    )
+    try:
+        jobs = await transcription_service.create_page_job(
+            document_id=document_id, page_id=page_id, owner_id=current_user.id
+        )
+    except (JobAlreadyRunningError, TooManyJobsError) as error:
+        raise job_limit_error(error) from error
 
     enqueue_page_transcription(background_tasks, jobs.id)
 
