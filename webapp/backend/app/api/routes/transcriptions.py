@@ -86,13 +86,43 @@ def clean_entity_query(query: str) -> str:
     return " ".join(query.split()).strip(" \t\r\n.,;:!?\"'()[]{}-–—")
 
 
+def normalize_wikipedia_title(value: str) -> str:
+    return " ".join(value.replace("_", " ").split()).casefold()
+
+
 def wikipedia_titles_match(query: str, title: str) -> bool:
-    """Compare titles without allowing Wikipedia search or redirect substitutions."""
+    """Compare titles without allowing Wikipedia search substitutions."""
+    return normalize_wikipedia_title(query) == normalize_wikipedia_title(title)
 
-    def normalize(value: str) -> str:
-        return " ".join(value.replace("_", " ").split()).casefold()
 
-    return normalize(query) == normalize(title)
+def wikipedia_redirect_targets(payload: object, query: str) -> list[str]:
+    """Titles the title lookup of `query` was redirected to ("Christ" → "Jesus").
+
+    Redirects are curated by Wikipedia editors, unlike search results, so their
+    target is as trustworthy as the title itself. A redirect to a section
+    ("tofragment") is not followed: the article's introduction is about
+    something else.
+    """
+    if not isinstance(payload, dict):
+        return []
+    lookup = payload.get("query", {})
+    title = normalize_wikipedia_title(query)
+    targets = []
+    for key in ("normalized", "redirects"):
+        for step in lookup.get(key, []):
+            if not isinstance(step, dict):
+                continue
+            source, target = step.get("from"), step.get("to")
+            if not isinstance(source, str) or not isinstance(target, str):
+                continue
+            if normalize_wikipedia_title(source) != title:
+                continue
+            if key == "redirects" and step.get("tofragment"):
+                return []
+            title = normalize_wikipedia_title(target)
+            if key == "redirects":
+                targets.append(target)
+    return targets
 
 
 def person_name_tokens(value: str) -> list[str]:
@@ -227,7 +257,11 @@ def surname_match_score(query: str, title: str) -> float | None:
 
 
 def select_person_page(
-    query: str, pages: list[dict], wikidata_entities: dict, language: str
+    query: str,
+    pages: list[dict],
+    wikidata_entities: dict,
+    language: str,
+    redirect_targets: list[str] | None = None,
 ) -> dict | None:
     human_pages: list[tuple[dict, dict]] = []
     for page in pages:
@@ -236,11 +270,15 @@ def select_person_page(
         if isinstance(entity, dict) and wikidata_entity_is_human(entity):
             human_pages.append((page, entity))
 
+    exact_titles = [query, *(redirect_targets or [])]
     exact = next(
         (
             page
             for page, _entity in human_pages
-            if wikipedia_titles_match(query, str(page.get("title", "")))
+            if any(
+                wikipedia_titles_match(title, str(page.get("title", "")))
+                for title in exact_titles
+            )
         ),
         None,
     )
@@ -325,10 +363,15 @@ async def request_entity_summary(
             payload = response.json()
 
             pages = wikipedia_pages(payload)
+            redirect_targets = wikipedia_redirect_targets(payload, normalized_query)
+            exact_titles = [normalized_query, *redirect_targets]
             exact_pages = [
                 page
                 for page in pages
-                if wikipedia_titles_match(normalized_query, str(page.get("title", "")))
+                if any(
+                    wikipedia_titles_match(title, str(page.get("title", "")))
+                    for title in exact_titles
+                )
             ]
             if label == "person" and not exact_pages:
                 search_queries = list(
@@ -399,7 +442,9 @@ async def request_entity_summary(
             if isinstance(wikidata_payload, dict)
             else {}
         )
-        page = select_person_page(normalized_query, pages, wikidata_entities, language)
+        page = select_person_page(
+            normalized_query, pages, wikidata_entities, language, redirect_targets
+        )
     else:
         page = exact_pages[0] if exact_pages else None
 
