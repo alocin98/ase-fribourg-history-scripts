@@ -42,7 +42,7 @@
 
 ## Pages in the training data
 
-Our sources are public, and so is the training data of most models: a model scores better on pages it was trained on than on new manuscripts. 10 of 30 pages are in the training data of none of the checked models (`de_post1700`, `de_pre1700`); they are the fairest comparison. PP-OCRv6 medium fine-tuned was trained on 14 pages (denver_jcrs, fondue_fr_mss18, gallicorpora_15e, htromance_medieval_fr, joseph_hooker, revolutionary_city). How many pages each model has seen is in the leaderboard; how this was checked, and which models are not checked, is in `bench/overlap.py`.
+Our sources are public, and so is the training data of most models: a model scores better on pages it was trained on than on new manuscripts. 10 of 30 pages are in the training data of none of the checked models (`de_post1700`, `de_pre1700`); they are the fairest comparison. PP-OCRv6 medium fine-tuned was trained on 14 pages (denver_jcrs, fondue_fr_mss18, gallicorpora_15e, htromance_medieval_fr, joseph_hooker, revolutionary_city). How this was checked, and which models are not checked, is in `bench/overlap.py`.
 
 CER % (normalized):
 

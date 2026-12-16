@@ -281,12 +281,6 @@ def transcription_report(run: Run, baselines: list[Run], details: bool):
     return "\n\n".join(out) + "\n", summary
 
 
-def seen_count(run: Run) -> int | None:
-    """How many of the scored pages the model was trained on, None when not checked."""
-    system = run.meta["system"]
-    return sum(seen(system, s.page) for s in run.scores) if checked(system) else None
-
-
 def training_overlap_section(run: Run, runs: list[Run], pages: list[Page]) -> str:
     """CER of all models on the pages no checked model was trained on and, when the
     candidate was trained on some pages, on the pages it has and hasn't seen."""
@@ -325,8 +319,7 @@ def training_overlap_section(run: Run, runs: list[Run], pages: list[Page]) -> st
         sources = ", ".join(sorted({p.source for p in pages if p.page_id in own}))
         text += f"{run.label} was trained on {len(own)} pages ({sources}). "
     text += (
-        "How many pages each model has seen is in the leaderboard; how this was checked, "
-        "and which models are not checked, is in `bench/overlap.py`."
+        "How this was checked, and which models are not checked, is in `bench/overlap.py`."
     )
     return text + "\n\nCER % (normalized):\n\n" + table(["model", *(c for c, _ in columns)], rows)
 
@@ -432,7 +425,6 @@ def update_leaderboard(report: str, summary: dict, pages: dict[str, Page]):
                 e["wer"],
                 e["seconds_per_page"],
                 e["pages"],
-                e.get("seen_pages"),
             )
             for file, e in entries.items()
             if e["task"] == "htr" and e["set"] == set_name
@@ -445,17 +437,16 @@ def update_leaderboard(report: str, summary: dict, pages: dict[str, Page]):
                 rate(b.scores, "words"),
                 mean_time(b.scores),
                 len(b.scores),
-                seen_count(b),
             )
             for b in load_baselines(set_name, pages)
         ]
         if rows:
             rows.sort(key=lambda row: row[2] if row[2] is not None else 9)
             rows = [
-                [name, date, pct(c), pct(w), num(s), n, "not checked" if t is None else t]
-                for name, date, c, w, s, n, t in rows
+                [name, date, pct(c), pct(w), num(s), n]
+                for name, date, c, w, s, n in rows
             ]
-            header = ["model", "date", "CER %", "WER %", "s / page", "pages", "seen in training"]
+            header = ["model", "date", "CER %", "WER %", "s / page", "pages"]
             out.append(
                 f"## Transcription, `{set_name}` set (normalized, lower is better)\n\n"
                 + table(header, rows)
