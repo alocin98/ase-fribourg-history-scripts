@@ -80,3 +80,4 @@ Looking at the [Leaderboard](./ml-models/reports/leaderboard.md), one can see th
 - [Deployment](./documents/deployment.md): environments (production and dev), Coolify setup and how to release
 - [Workflow](./documents/workflow.md): branching strategy, commit conventions and the MVP
 - [Presentation (28.10.2026)](./documents/presentation%2028.10.26/Manuscript%20AI%20-%20slides.pdf): slides of the MVP presentation
+- [Final presentation](./documents/final%20presentation/presentation_finale.html): slides of the final presentation (open in a browser), with the [demo video](./documents/final%20presentation/ASE%20Demo%20video.mp4)
