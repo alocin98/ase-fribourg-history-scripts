@@ -121,6 +121,7 @@
     "expandDescription": "Show the full description",
     "collapseDescription": "Collapse the description",
     "save": "Save",
+    "saving": "Saving…",
     "cancel": "Cancel",
     "view": "View",
     "edit": "Edit",
