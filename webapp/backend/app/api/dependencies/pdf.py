@@ -1,5 +1,8 @@
+import unicodedata
+from functools import cache
 from html import escape
 from io import BytesIO
+from pathlib import Path
 
 from fastapi.concurrency import run_in_threadpool
 from reportlab.lib import colors
@@ -7,6 +10,8 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     HRFlowable,
     Image,
@@ -18,6 +23,28 @@ from reportlab.platypus import (
 
 from app.infrastructure.storage.s3 import download_file
 from app.models.documents import Document
+
+# The built-in Helvetica only covers Latin-1, so OCR output such as "u" followed by a
+# combining diaeresis (U+0308) or "m" with a combining tilde printed as black boxes.
+# DejaVu Sans (package fonts-dejavu-core, see the Dockerfile) covers these marks.
+_FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
+_FONT_FILES = {"PdfSans": "DejaVuSans.ttf", "PdfSans-Bold": "DejaVuSans-Bold.ttf"}
+
+
+@cache
+def _fonts() -> tuple[str, str]:
+    """Register DejaVu Sans once; fall back to Helvetica when it is not installed."""
+    try:
+        for name, filename in _FONT_FILES.items():
+            pdfmetrics.registerFont(TTFont(name, str(_FONT_DIR / filename)))
+    except Exception:
+        return "Helvetica", "Helvetica-Bold"
+    return "PdfSans", "PdfSans-Bold"
+
+
+def _text(value: str) -> str:
+    """Compose letters and combining marks (u + U+0308 -> ü) and escape for Paragraph."""
+    return escape(unicodedata.normalize("NFC", value))
 
 
 async def build_document_pdf(
@@ -36,12 +63,13 @@ async def build_document_pdf(
         bottomMargin=18 * mm,
     )
 
+    regular_font, bold_font = _fonts()
     styles = getSampleStyleSheet()
 
     title_style = ParagraphStyle(
         "DocumentTitle",
         parent=styles["Title"],
-        fontName="Helvetica-Bold",
+        fontName=bold_font,
         fontSize=26,
         leading=32,
         alignment=TA_CENTER,
@@ -52,7 +80,7 @@ async def build_document_pdf(
     description_style = ParagraphStyle(
         "DocumentDescription",
         parent=styles["BodyText"],
-        fontName="Helvetica",
+        fontName=regular_font,
         fontSize=12,
         leading=18,
         alignment=TA_CENTER,
@@ -62,7 +90,7 @@ async def build_document_pdf(
     page_title_style = ParagraphStyle(
         "PageTitle",
         parent=styles["Heading2"],
-        fontName="Helvetica-Bold",
+        fontName=bold_font,
         fontSize=14,
         leading=18,
         textColor=colors.HexColor("#1F2937"),
@@ -72,7 +100,7 @@ async def build_document_pdf(
     transcription_title_style = ParagraphStyle(
         "TranscriptionTitle",
         parent=styles["Heading1"],
-        fontName="Helvetica-Bold",
+        fontName=bold_font,
         fontSize=18,
         leading=22,
         textColor=colors.HexColor("#1F2937"),
@@ -82,7 +110,7 @@ async def build_document_pdf(
     transcription_style = ParagraphStyle(
         "Transcription",
         parent=styles["BodyText"],
-        fontName="Helvetica",
+        fontName=regular_font,
         fontSize=11,
         leading=16,
         textColor=colors.HexColor("#2F3542"),
@@ -94,12 +122,12 @@ async def build_document_pdf(
         canvas.setTitle(document.name)
 
         if canvas.getPageNumber() > 1:
-            canvas.setFont("Helvetica-Bold", 9)
+            canvas.setFont(bold_font, 9)
             canvas.setFillColor(colors.HexColor("#4B5563"))
             canvas.drawCentredString(
                 A4[0] / 2,
                 A4[1] - 12 * mm,
-                document.name,
+                unicodedata.normalize("NFC", document.name),
             )
 
         canvas.setStrokeColor(colors.HexColor("#D1D5DB"))
@@ -111,7 +139,7 @@ async def build_document_pdf(
             12 * mm,
         )
 
-        canvas.setFont("Helvetica", 9)
+        canvas.setFont(regular_font, 9)
         canvas.setFillColor(colors.HexColor("#6B7280"))
         canvas.drawCentredString(
             A4[0] / 2,
@@ -122,14 +150,14 @@ async def build_document_pdf(
 
     story = [
         Spacer(1, 55 * mm),
-        Paragraph(escape(document.name), title_style),
+        Paragraph(_text(document.name), title_style),
     ]
 
     if document.description:
         story.extend(
             [
                 Paragraph(
-                    escape(document.description),
+                    _text(document.description),
                     description_style,
                 ),
                 Spacer(1, 22 * mm),
@@ -172,7 +200,7 @@ async def build_document_pdf(
             story.append(Paragraph("Transcription", transcription_title_style))
             story.append(
                 Paragraph(
-                    escape(transcription_text).replace("\n", "<br/>"),
+                    _text(transcription_text).replace("\n", "<br/>"),
                     transcription_style,
                 )
             )

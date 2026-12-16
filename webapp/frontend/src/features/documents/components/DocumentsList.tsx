@@ -96,8 +96,10 @@ export default function DocumentsList() {
   }
 
   const renderTable = (items: StoredDocument[]) => (
-    <div className="overflow-x-auto rounded-2xl border border-[#e8dcc8] bg-[#fffdf8]">
-      <table className="w-full min-w-[36rem] table-fixed border-collapse text-left max-sm:min-w-0">
+    // No overflow on the wrapper: the action tooltips of the last row hang below the table and
+    // would otherwise make the box scrollable. The fixed layout keeps the table within its width.
+    <div className="rounded-2xl border border-[#e8dcc8] bg-[#fffdf8]">
+      <table className="w-full table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-[#efe6d6]">
             <th className="w-[34%] px-4 py-3 text-left align-top font-sans text-[0.75rem] font-bold tracking-[0.06em] text-[#9c8a72] uppercase max-sm:w-auto">
