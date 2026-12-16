@@ -49,6 +49,13 @@ def model_url(path: str) -> str:
     return f"{settings.MODEL_BACKEND_URL.rstrip('/')}{path}"
 
 
+def model_headers() -> dict[str, str]:
+    """Authorization header expected by the ML backend when it has a token."""
+    if not settings.MODEL_BACKEND_TOKEN:
+        return {}
+    return {"Authorization": f"Bearer {settings.MODEL_BACKEND_TOKEN}"}
+
+
 async def transcribe_image(page: Page) -> dict[str, object]:
     """Send the page image to the model and return the transcription to save."""
     # Download the image into a temporary directory.
@@ -58,7 +65,7 @@ async def transcribe_image(page: Page) -> dict[str, object]:
         await download_file_to_path(page.image_key, str(image_path))
 
         with image_path.open("rb") as image_file:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(headers=model_headers()) as client:
                 response = await client.post(
                     model_url("/predict"),
                     files={
@@ -115,7 +122,7 @@ async def recognize_entities(text: str) -> list[dict]:
     if not text.strip():
         return []
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(headers=model_headers()) as client:
         response = await client.post(
             model_url("/entities"),
             json={"text": text, "threshold": ENTITY_THRESHOLD},
@@ -259,4 +266,44 @@ async def transcribe_page(job_id: UUID) -> None:
             await service.fail_job(job_id)
             return
 
+        await service.complete_job(job_id)
+
+
+async def recognize_page_entities(job_id: UUID) -> None:
+    async with session_factory() as session:
+        service = get_service(session)
+        job = await service.get_worker_job(job_id)
+        if job is None:
+            return
+        if await service.start_job(job_id) is None:
+            return
+        if job.page_id is None:
+            await service.fail_job(job_id)
+            return
+
+        found = await service.get_page_for_worker(job.page_id)
+        if found is None or found[1] is None:
+            await service.fail_job(job_id)
+            return
+
+        _page, transcription, _entities = found
+        text = transcription.text
+        try:
+            entities = await recognize_entities(text)
+            saved = await service.save_page_entities_if_text_matches(
+                transcription_id=transcription.id,
+                text=text,
+                entities=entities,
+            )
+        except Exception:
+            logger.exception("Entity recognition of page %s failed", job.page_id)
+            await session.rollback()
+            await service.fail_job(job_id)
+            return
+
+        if not saved:
+            logger.info(
+                "Discarding entity results for page %s because its text changed",
+                job.page_id,
+            )
         await service.complete_job(job_id)

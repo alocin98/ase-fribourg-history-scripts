@@ -3,8 +3,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # Published on localhost only: nothing in this stack should be reachable from
+    # the network without the reverse proxy in front of it.
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./app:/app/app
     env_file:
@@ -24,10 +26,19 @@ services:
       - backend_network
 
   seaweedfs:
-    image: chrislusf/seaweedfs:latest
-    command: server -dir=/data -s3
+    image: chrislusf/seaweedfs:4.56
+    env_file:
+      - .env
+    # Without -s3.config the S3 gateway accepts anonymous requests, so anyone who
+    # can reach port 8333 could read every page. Create one identity from the
+    # BUCKET_* keys used by the API ($$ = read in the container, not by compose).
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '{"identities":[{"name":"backend","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}' "$$BUCKET_ACCESS_KEY" "$$BUCKET_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.config=/tmp/s3.json
     ports:
-      - "${S3_PORT:-8333}:8333"
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
     volumes:
       - seaweedfs_data:/data
     networks:
@@ -38,7 +49,7 @@ services:
     env_file:
       - .env
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -56,7 +67,7 @@ services:
   adminer:
     image: adminer
     ports:
-      - "${ADMINER_PORT:-8080}:8080"
+      - "127.0.0.1:${ADMINER_PORT:-8080}:8080"
     depends_on:
       db:
         condition: service_healthy

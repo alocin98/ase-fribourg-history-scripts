@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class DocumentRead(BaseModel):
@@ -48,7 +48,7 @@ class DocumentSearchResult(BaseModel):
 
 
 class DocumentShareCreate(BaseModel):
-    email: str
+    email: EmailStr = Field(max_length=255)
     role: Literal["viewer", "editor"]
 
 

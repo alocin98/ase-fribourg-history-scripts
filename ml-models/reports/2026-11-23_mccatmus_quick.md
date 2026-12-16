@@ -42,7 +42,7 @@
 
 ## Pages in the training data
 
-Our sources are public, and so is the training data of most models: a model scores better on pages it was trained on than on new manuscripts. 10 of 30 pages are in the training data of none of the checked models (`de_post1700`, `de_pre1700`); they are the fairest comparison. McCATMuS was trained on 5 pages (cremma_mss17, cremma_mss18, cremma_mss19, lectaurep_mariages). How many pages each model has seen is in the leaderboard; how this was checked, and which models are not checked, is in `bench/overlap.py`.
+Our sources are public, and so is the training data of most models: a model scores better on pages it was trained on than on new manuscripts. 10 of 30 pages are in the training data of none of the checked models (`de_post1700`, `de_pre1700`); they are the fairest comparison. McCATMuS was trained on 5 pages (cremma_mss17, cremma_mss18, cremma_mss19, lectaurep_mariages). How this was checked, and which models are not checked, is in `bench/overlap.py`.
 
 CER % (normalized):
 

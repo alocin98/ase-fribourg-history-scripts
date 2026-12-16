@@ -23,8 +23,9 @@ Workflow: merge feature branches into `dev`, check them on the dev URL, then mer
 | `manuscript-ai-frontend` | `c10etj1vyri1znt4x44womdi` | Dockerfile, base `/webapp/frontend` | nginx on port 80, domain `https://manuscript-ai.coffee-journal.com`, health check `/` |
 | `manuscript-ai-backend` | `w2k4ch2ikgw8ahv93qjmg90f` | Dockerfile, base `/webapp/backend` | FastAPI on port 8000, domain `https://manuscript-ai.coffee-journal.com/api`, **Strip Prefixes off** (UI only, Advanced tab), Coolify health check off (no curl in image) |
 | `manuscript-ai-db` | `jyu0wmqh0olcosb8c6vj6xzk` | Standalone PostgreSQL (`postgres:16-alpine`) | database `manuscript_ai`, user `manuscript`, not public; internal host = its UUID |
+| `manuscript-ai-seaweedfs` | `z3rcecvq8nlqz5nl2qzwtnvf` | Dockerfile (inline, `chrislusf/seaweedfs:4.56`) | S3 API on port 8333, **no domain**, internal host = its UUID (consistent container name on), health check off, volume `seaweedfs-data` at `/data` |
 
-**Persistent storage:** backend volume `w2k4ch2ikgw8ahv93qjmg90f-manuscript-ai-documents` mounted at `/data/documents` (uploaded ZIPs and page images). Database data lives in the Coolify-managed Postgres volume.
+**Object storage:** page images live in SeaweedFS (S3), resource `manuscript-ai-seaweedfs`. It is a Dockerfile application rather than a Coolify service, because this Coolify's API rejects every custom Docker Compose (`Failed to load .env`). Its inline Dockerfile writes an S3 identity from its env vars `BUCKET_ACCESS_KEY` / `BUCKET_SECRET_KEY` (same values as the backend's) and refuses to start without them. `WEED_JWT_FILER_SIGNING_KEY` must also be set: without it SeaweedFS 4.56 fails to load the IAM configuration and leaves the filer's IAM gRPC unauthenticated. Never give it a domain or a published port. Anonymous S3 requests answer 403 (checked 2026-12-16). The Coolify-managed Postgres volume holds the database; the old backend volume at `/data/documents` (pre-S3 files) is no longer read.
 
 **DNS / HTTPS:** covered by the existing wildcard `*.coffee-journal.com → 159.69.22.208`; Let's Encrypt certificate issued by Coolify's Traefik proxy.
 
@@ -32,7 +33,7 @@ Workflow: merge feature branches into `dev`, check them on the dev URL, then mer
 
 Backend environment variables (values only in Coolify; template in `webapp/backend/production.env.example`):
 
-`DATABASE_URL` (must use `postgresql+asyncpg://`), `DB_ECHO`, `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `API_STR`, `API_TITLE`, `API_DESCRIPTION`, `API_VERSION`, `CORS_ORIGINS`, `STORAGE_ROOT`, `MAX_UPLOAD_SIZE`, `DEFAULT_USER`, `DEFAULT_PASSWORD` (required by settings, unused).
+`DATABASE_URL` (must use `postgresql+asyncpg://`), `DB_ECHO`, `API_STR`, `API_TITLE`, `API_DESCRIPTION`, `API_VERSION`, `CORS_ORIGINS`, `SESSION_COOKIE_SECURE=true`, `MAX_UPLOAD_SIZE`, `BUCKET_URL` (`http://<seaweedfs-uuid>:8333`), `BUCKET_NAME` (`documents`), `BUCKET_ACCESS_KEY`, `BUCKET_SECRET_KEY`, `MODEL_BACKEND_URL` (`http://<ml-backend-uuid>:8000`), optional `MODEL_BACKEND_TOKEN` (must equal the ML backend's `ML_API_TOKEN`; both unset today). The backend refuses to start if a required one is missing (it crash-loops in `alembic upgrade head`). Leftovers from older versions, ignored: `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `STORAGE_ROOT`, `DEFAULT_USER`, `DEFAULT_PASSWORD`.
 
 The frontend needs no runtime variables; it calls `/api` on the same origin.
 
@@ -86,8 +87,9 @@ Same setup as production, in environment `dev` (`y5yvwlceqpjsn39oxxdeao3r`) of p
 | `manuscript-ai-dev-frontend` | `ujptw8xbyahn8vrjfiyk3334` | base `/webapp/frontend`, port 80, domain `https://manuscript-ai-dev.coffee-journal.com`, health check `/` |
 | `manuscript-ai-dev-backend` | `yae4jo009ctaitxisw52buqs` | base `/webapp/backend`, port 8000, domain `https://manuscript-ai-dev.coffee-journal.com/api`, **Strip Prefixes off** (UI only), health check off |
 | `manuscript-ai-dev-db` | `pm8oo4t1t5hhp2m7xw3ob2lz` | `postgres:16-alpine`, database `manuscript_ai`, user `manuscript`, not public |
+| `manuscript-ai-dev-seaweedfs` | `ucrugou4fauapjgypx1ered1` | same setup as production SeaweedFS, own keys and volume |
 
-- **Storage:** backend volume mounted at `/data/documents`.
+- **Storage:** `manuscript-ai-dev-seaweedfs` (S3), configured like production.
 - **DNS:** `manuscript-ai-dev` is a single-level subdomain, so the `*.coffee-journal.com` wildcard covers it (`dev.manuscript-ai…` would not be).
 - **Env vars:** same names as production (template `webapp/backend/dev.env.example`), with their own `DATABASE_URL` (host = dev DB UUID), `SECRET_KEY`, `DEFAULT_USER`/`DEFAULT_PASSWORD`, and `CORS_ORIGINS=["https://manuscript-ai-dev.coffee-journal.com"]`.
 - **Auto-deploy:** pushes to `dev` trigger a deploy through the GitHub App, just as pushes to `main` do for production.

@@ -10,6 +10,25 @@ from app.models.transcriptions import (
 from app.repositories.documents import DocumentRepository
 from app.repositories.transcriptions import TranscriptionRepository
 
+# Each job can keep the ML backend busy for minutes: limit how many one user runs.
+MAX_ACTIVE_JOBS_PER_USER = 5
+
+
+class JobAlreadyRunningError(Exception):
+    """The same document (or page) is already being transcribed."""
+
+
+class TooManyJobsError(Exception):
+    """The user already has MAX_ACTIVE_JOBS_PER_USER unfinished jobs."""
+
+
+class TranscriptionLinesUnavailableError(Exception):
+    pass
+
+
+class InvalidTranscriptionLineError(Exception):
+    pass
+
 
 @dataclass
 class PageResult:
@@ -34,9 +53,21 @@ class TranscriptionService:
         self.document_repository = document_repository
         self.repository = repository
 
+    async def _check_can_start(
+        self, *, document_id: UUID, page_id: UUID | None, owner_id: UUID
+    ) -> None:
+        if await self.repository.has_active_job(document_id, page_id):
+            raise JobAlreadyRunningError
+        active = await self.repository.count_active_jobs_for_owner(owner_id)
+        if active >= MAX_ACTIVE_JOBS_PER_USER:
+            raise TooManyJobsError
+
     async def create_document_job(
         self, *, document_id: UUID, owner_id: UUID
     ) -> TranscriptionJob:
+        await self._check_can_start(
+            document_id=document_id, page_id=None, owner_id=owner_id
+        )
         job = await self.repository.create_document_transcription_job(
             document_id=document_id,
             owner_id=owner_id,
@@ -47,6 +78,9 @@ class TranscriptionService:
     async def create_page_job(
         self, *, document_id: UUID, page_id: UUID, owner_id: UUID
     ) -> TranscriptionJob:
+        await self._check_can_start(
+            document_id=document_id, page_id=page_id, owner_id=owner_id
+        )
         job = await self.repository.create_page_transcription_job(
             document_id=document_id,
             page_id=page_id,
@@ -136,6 +170,59 @@ class TranscriptionService:
             image_height=image_height,
         )
         await self.repository.commit()
+
+    async def update_page_lines(
+        self,
+        *,
+        page_id: UUID,
+        line_updates: list[dict[str, int | str]],
+    ) -> tuple[PageTranscription, bool] | None:
+        transcription = await self.repository.get_page_transcription_by_page_id(page_id)
+        if transcription is None:
+            return None
+        if not transcription.lines:
+            raise TranscriptionLinesUnavailableError
+
+        updated_lines = [dict(line) for line in transcription.lines]
+        lines_by_index = {line["index"]: line for line in updated_lines}
+        requested_indexes = {line["index"] for line in line_updates}
+        if not requested_indexes.issubset(lines_by_index):
+            raise InvalidTranscriptionLineError
+
+        changed = False
+        for update in line_updates:
+            line = lines_by_index[update["index"]]
+            if line["text"] == update["text"]:
+                continue
+            line["text"] = update["text"]
+            line["confidence"] = None
+            line["confidence_source"] = "user_change"
+            line["words"] = []
+            changed = True
+
+        if changed:
+            transcription.lines = updated_lines
+            transcription.text = "\n".join(str(line["text"]) for line in updated_lines)
+            await self.repository.delete_transcription_entities([transcription.id])
+            await self.repository.commit()
+
+        return transcription, changed
+
+    async def save_page_entities_if_text_matches(
+        self,
+        *,
+        transcription_id: UUID,
+        text: str | None,
+        entities: list[dict],
+    ) -> bool:
+        saved = await self.repository.save_page_entities_if_text_matches(
+            transcription_id=transcription_id,
+            text=text,
+            entities=entities,
+        )
+        if saved:
+            await self.repository.commit()
+        return saved
 
     async def save_page_results(self, results: list[PageResult]) -> None:
         """Save the transcriptions and their entities in a single transaction."""

@@ -108,8 +108,8 @@ model backend URL, and ports in `.env`. The main settings are:
 | `MAX_UPLOAD_SIZE` | Maximum ZIP or image size in bytes | `524288000` |
 | `BUCKET_URL` | SeaweedFS S3 endpoint used by the API | `http://seaweedfs:8333` |
 | `BUCKET_NAME` | S3 bucket for document files | `documents` |
-| `BUCKET_ACCESS_KEY` | S3 access key | `local` |
-| `BUCKET_SECRET_KEY` | S3 secret key | `local` |
+| `BUCKET_ACCESS_KEY` | S3 access key; also the only SeaweedFS S3 identity in Docker Compose | `local` (random outside local dev) |
+| `BUCKET_SECRET_KEY` | S3 secret key; also the only SeaweedFS S3 identity in Docker Compose | `local` (random outside local dev) |
 | `MODEL_BACKEND_URL` | ML backend URL used for transcription jobs | `http://host.docker.internal:8001` |
 | `SESSION_COOKIE_SECURE` | Send session cookies only over HTTPS | `false` locally, `true` in production |
 | `SESSION_COOKIE_SAMESITE` | Session cookie SameSite policy | `lax` |
@@ -123,6 +123,10 @@ If running the API directly on the host, replace `db` with `localhost` and use
 `http://localhost:8333` for `BUCKET_URL`. The default frontend runs on port
 5173, so its origin must be included in `CORS_ORIGINS` when developing outside
 the Docker network.
+
+All ports of the Compose stack are published on `127.0.0.1` only. SeaweedFS is
+started with an S3 identity built from `BUCKET_ACCESS_KEY` / `BUCKET_SECRET_KEY`:
+without one, its S3 gateway answers anonymous requests.
 
 ## Running locally with Docker
 
@@ -202,9 +206,10 @@ With the default `API_STR=/api`, the main endpoints are:
 | `POST` | `/api/logout` | Revoke the current session |
 | `GET` | `/api/documents/me` | List the current user's documents |
 | `POST` | `/api/documents/` | Create document metadata |
-| `POST` | `/api/documents/{document_id}` | Upload a ZIP of images or a PDF |
+| `POST` | `/api/documents/{document_id}` | Upload a ZIP, PDF, or single JPG/PNG image |
 | `GET` | `/api/documents/{id}/pages` | List document pages with pagination |
 | `GET` | `/api/documents/{id}/pages/{page_id}` | Retrieve a page image |
+| `DELETE` | `/api/documents/{id}/pages/{page_id}` | Delete a page and its linked data |
 | `GET` | `/api/documents/{id}/pages/{page_id}/transcription` | Read a page transcription |
 | `GET` | `/api/documents/{id}/download` | Download the original ZIP |
 | `DELETE` | `/api/documents/{id}` | Delete a document and its pages |
@@ -221,10 +226,13 @@ Authentication uses an HTTP-only session cookie. State-changing requests are
 protected by CSRF middleware and should send the token from the CSRF cookie in
 the `X-CSRF-Token` header.
 
-Uploads must be PDF files or ZIP files containing at least one image. PDF pages
-are rendered to images. Supported image extensions in a ZIP are `.jpg`, `.jpeg`,
-`.png`, `.webp`, `.tif`, and `.tiff`; ZIP paths are checked for traversal, and an
-archive may contain at most 1,000 files.
+Uploads may be ZIP or PDF files, or a single `.jpg`, `.jpeg`, or `.png` image.
+ZIP files must contain at least one readable image; supported image extensions
+are `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, and `.tiff`. ZIP paths are checked
+for traversal, and an archive may contain at most 1,000 files. Registration
+requires a valid email address, matching password and confirmation, and a
+12-character password containing uppercase and lowercase letters, a number,
+and a symbol.
 
 ## API documentation and database access
 

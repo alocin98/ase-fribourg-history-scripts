@@ -99,5 +99,5 @@ def test_leaderboard_keeps_the_remarks(tmp_path, monkeypatch):
     report.update_leaderboard("x.md", summary, {})
     text = (tmp_path / "leaderboard.md").read_text()
     assert "old table" not in text
-    assert "| [X](x.md) | 2026-11-23 | 10.0 | 20.0 | 1.0 | 30 | 4 |" in text
+    assert "| [X](x.md) | 2026-11-23 | 10.0 | 20.0 | 1.0 | 30 |" in text
     assert text.endswith(remarks + "\n")

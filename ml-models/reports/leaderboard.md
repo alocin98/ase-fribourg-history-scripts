@@ -4,15 +4,15 @@ Headline numbers of every report and of the baselines, best first. Updated with 
 
 ## Transcription, `quick` set (normalized, lower is better)
 
-| model                                                        | date       | CER % | WER % | s / page | pages | seen in training |
-| ------------------------------------------------------------ | ---------- | ----- | ----- | -------- | ----- | ---------------- |
-| [PP-OCRv6 medium](2026-11-23_ppocrv6_quick.md)               | 2026-11-23 | 15.8  | 38.8  | 6.4      | 30    | 14               |
-| CHURRO 3B (baseline)                                         | 2026-11-23 | 16.2  | 35.6  | 59.7     | 30    | 6                |
-| [PP-OCRv6 medium fine-tuned](2026-11-29_ppocrv6-ft_quick.md) | 2026-11-29 | 17.3  | 42.1  | 18.5     | 30    | 14               |
-| [MEDUSA 0.2 9B](2026-11-23_medusa-9b_quick.md)               | 2026-11-23 | 29.5  | 55.9  | 63.1     | 30    | 3                |
-| Qwen3.5-9B (baseline)                                        | 2026-11-23 | 35.2  | 57.8  | 39.7     | 30    | not checked      |
-| [McCATMuS](2026-11-23_mccatmus_quick.md)                     | 2026-11-23 | 40.8  | 81.0  | 7.0      | 30    | 5                |
-| [TrOCR](2026-11-23_trocr_quick.md)                           | 2026-11-23 | 67.8  | 96.7  | 11.9     | 30    | not checked      |
+| model                                                        | date       | CER % | WER % | s / page | pages |
+| ------------------------------------------------------------ | ---------- | ----- | ----- | -------- | ----- |
+| [PP-OCRv6 medium](2026-11-23_ppocrv6_quick.md)               | 2026-11-23 | 15.8  | 38.8  | 6.4      | 30    |
+| CHURRO 3B (baseline)                                         | 2026-11-23 | 16.2  | 35.6  | 59.7     | 30    |
+| [PP-OCRv6 medium fine-tuned](2026-11-29_ppocrv6-ft_quick.md) | 2026-11-29 | 17.3  | 42.1  | 18.5     | 30    |
+| [MEDUSA 0.2 9B](2026-11-23_medusa-9b_quick.md)               | 2026-11-23 | 29.5  | 55.9  | 63.1     | 30    |
+| Qwen3.5-9B (baseline)                                        | 2026-11-23 | 35.2  | 57.8  | 39.7     | 30    |
+| [McCATMuS](2026-11-23_mccatmus_quick.md)                     | 2026-11-23 | 40.8  | 81.0  | 7.0      | 30    |
+| [TrOCR](2026-11-23_trocr_quick.md)                           | 2026-11-23 | 67.8  | 96.7  | 11.9     | 30    |
 
 ## Remarks
 
@@ -20,7 +20,7 @@ The `quick` set was rebuilt on 2026-11-23 (see `benchmark/README.md`, "Page sets
 
 ### The rebuilt `quick` set: pages in the training data
 
-Our sources are public, and so is the training data of most models; the column "seen in training" counts the pages of the set a model was trained on (`benchmark/bench/overlap.py`, Qwen and TrOCR not checkable). The fairest comparison is the 10 German pages no checked model has seen (Grand Tour diaries 1652–1689, Laßberg letters 1805–1853):
+Our sources are public, and so is the training data of most models; `benchmark/bench/overlap.py` lists the pages of the set each model was trained on (Qwen and TrOCR not checkable). The fairest comparison is the 10 German pages no checked model has seen (Grand Tour diaries 1652–1689, Laßberg letters 1805–1853):
 
 | model      | CER % on all 30 | CER % on the 10 unseen pages | `de_pre1700` | `de_post1700` |
 | ---------- | --------------- | ---------------------------- | ------------ | ------------- |

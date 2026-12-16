@@ -71,17 +71,20 @@ async def delete_file(object_key: str) -> None:
 
 
 async def delete_prefix(prefix: str) -> None:
+    # list_objects_v2 returns at most 1000 keys per call: go through every page,
+    # otherwise documents with more than 1000 pages leave images behind.
+    # Each page holds at most 1000 keys, the limit of one delete_objects call.
     async with s3_client() as s3:
-        response = await s3.list_objects_v2(
+        paginator = s3.get_paginator("list_objects_v2")
+        async for page in paginator.paginate(
             Bucket=settings.BUCKET_NAME,
             Prefix=prefix,
-        )
-        objects = response.get("Contents", [])
-
-        if objects:
-            await s3.delete_objects(
-                Bucket=settings.BUCKET_NAME,
-                Delete={
-                    "Objects": [{"Key": item["Key"]} for item in objects],
-                },
-            )
+        ):
+            objects = page.get("Contents", [])
+            if objects:
+                await s3.delete_objects(
+                    Bucket=settings.BUCKET_NAME,
+                    Delete={
+                        "Objects": [{"Key": item["Key"]} for item in objects],
+                    },
+                )

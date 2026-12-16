@@ -4,7 +4,10 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "${ML_PORT:-8001}:8000"
+      # Localhost only by default: the service has no users, only an optional
+      # shared token (ML_API_TOKEN). Set ML_BIND=0.0.0.0 if a container must
+      # reach it through the host (e.g. host.docker.internal on Linux).
+      - "${ML_BIND:-127.0.0.1}:${ML_PORT:-8001}:8000"
     volumes:
       - ./app:/app/app
     env_file:

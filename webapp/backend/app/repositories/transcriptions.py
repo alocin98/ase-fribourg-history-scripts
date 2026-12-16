@@ -111,6 +111,34 @@ class TranscriptionRepository:
         )
         return list(result.all())
 
+    async def count_active_jobs_for_owner(self, owner_id: UUID) -> int:
+        return await self.session.scalar(
+            select(func.count())
+            .select_from(TranscriptionJob)
+            .where(
+                TranscriptionJob.owner_id == owner_id,
+                TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+        )
+
+    async def has_active_job(self, document_id: UUID, page_id: UUID | None) -> bool:
+        """Is a job for this page (or, with page_id=None, a document job) running?"""
+        page_condition = (
+            TranscriptionJob.page_id.is_(None)
+            if page_id is None
+            else TranscriptionJob.page_id == page_id
+        )
+        job_id = await self.session.scalar(
+            select(TranscriptionJob.id)
+            .where(
+                TranscriptionJob.document_id == document_id,
+                page_condition,
+                TranscriptionJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+            .limit(1)
+        )
+        return job_id is not None
+
     async def fail_unfinished_transcription_jobs(self) -> int:
         result = await self.session.execute(
             update(TranscriptionJob)
@@ -349,6 +377,28 @@ class TranscriptionRepository:
             },
         )
         await self.session.execute(statement)
+
+    async def save_page_entities_if_text_matches(
+        self,
+        transcription_id: UUID,
+        text: str | None,
+        entities: list[dict],
+    ) -> bool:
+        current_id = await self.session.scalar(
+            select(PageTranscription.id)
+            .where(
+                PageTranscription.id == transcription_id,
+                PageTranscription.text == text,
+            )
+            .with_for_update()
+        )
+        if current_id is None:
+            return False
+
+        await self.save_transcription_entities(
+            [{"transcription_id": transcription_id, "entities": entities}]
+        )
+        return True
 
     async def delete_transcription_entities(
         self, transcription_ids: list[UUID]
