@@ -12,19 +12,22 @@ To run the project, you need:
 
 * git
 * docker desktop
-* nodejs + npm (For the frontend)
-* python 3.12
+* nodejs 22 or newer + npm (For the frontend)
 * GNU Make
+
+Python 3.12 is only needed for the ML experiments and the code-quality tools, not to run the app.
 
 **Startup**
 
-To run the project locally, you need to run those commands. Note that make install can take some time because the ML Backend needs to download CPU torch, Kraken and the ML Model.
+To run the project locally, you need to run those three commands. Note that make install can take some time because the ML Backend needs to download CPU torch, Kraken and the ML Model.
 
 ```
 make prepare:local
 make install
 make start
 ```
+
+The app then runs at http://localhost:5173. Ports 5173, 8000, 8001, 8080, 8333 and 5432 must be free.
 
 ## Architecture
 
