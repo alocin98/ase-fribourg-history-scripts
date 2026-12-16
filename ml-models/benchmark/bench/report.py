@@ -318,9 +318,7 @@ def training_overlap_section(run: Run, runs: list[Run], pages: list[Page]) -> st
     if own:
         sources = ", ".join(sorted({p.source for p in pages if p.page_id in own}))
         text += f"{run.label} was trained on {len(own)} pages ({sources}). "
-    text += (
-        "How this was checked, and which models are not checked, is in `bench/overlap.py`."
-    )
+    text += "How this was checked, and which models are not checked, is in `bench/overlap.py`."
     return text + "\n\nCER % (normalized):\n\n" + table(["model", *(c for c, _ in columns)], rows)
 
 
@@ -442,10 +440,7 @@ def update_leaderboard(report: str, summary: dict, pages: dict[str, Page]):
         ]
         if rows:
             rows.sort(key=lambda row: row[2] if row[2] is not None else 9)
-            rows = [
-                [name, date, pct(c), pct(w), num(s), n]
-                for name, date, c, w, s, n in rows
-            ]
+            rows = [[name, date, pct(c), pct(w), num(s), n] for name, date, c, w, s, n in rows]
             header = ["model", "date", "CER %", "WER %", "s / page", "pages"]
             out.append(
                 f"## Transcription, `{set_name}` set (normalized, lower is better)\n\n"

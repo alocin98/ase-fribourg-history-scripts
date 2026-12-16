@@ -1,5 +1,5 @@
 # Shared by both environments: scoring, reports, checks.
 pillow==13.0.0
 rapidfuzz==3.14.6
-ruff
+ruff==0.17.6
 pytest
